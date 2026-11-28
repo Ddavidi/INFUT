@@ -32,6 +32,7 @@ import {
 } from '../../services/peladaService';
 import { AttendanceStatus, LiveGoalEvent, Pelada, PeladaPlayer } from '../../types';
 import { MatchPitch } from '../../components/pelada/MatchPitch';
+import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { Avatar } from '../../components/ui/Avatar';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
 import { pickSquarePhoto } from '../../utils/imagePicker';
@@ -43,6 +44,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { FadeInView, PulseDot } from '../../components/ui/Motion';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'LivePelada'>;
+
+type LiveTab = 'match' | 'teams' | 'call';
 type TieDecision = 'TEAM_A' | 'TEAM_B' | 'BOTH';
 
 const HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
@@ -73,6 +76,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   // Accordion states
   const [expandQueue, setExpandQueue] = useState(true);
   const [expandLoserPool, setExpandLoserPool] = useState(true);
+  const [liveTab, setLiveTab] = useState<LiveTab | null>(null);
   const [expandMatches, setExpandMatches] = useState(false);
 
   // Tie state (placar e cronometro agora vem da sumula ao vivo no servidor)
@@ -520,7 +524,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     const photo = teamPhotos[teamName];
     const crest = (
       <View>
-        <Avatar name={teamName.replace(/^time\s+/i, '')} photoUrl={photo} size={56} rounded borderColor={colors.borderStrong} />
+        <Avatar name={teamName.replace(/^time\s+/i, '')} photoUrl={photo} size={44} rounded borderColor={colors.borderStrong} />
         {canManage ? (
           <View style={styles.crestEditBadge}>
             <Ionicons name="camera" size={11} color={colors.textInverse} />
@@ -571,17 +575,18 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     </View>
   );
 
-  const matchCardSection = (
-    <View style={styles.sectionCard}>
-      {!live || !liveTeamA || !liveTeamB ? (
-        <View style={styles.inlineEmptyBox}>
-          <Text style={styles.inlineEmptyTitle}>Placar ao vivo</Text>
-          <Text style={styles.inlineEmptySubtitle}>
-            Sorteie ou monte os times para começar a súmula da partida.
-          </Text>
-        </View>
-      ) : (
-        <>
+  const scoreboardContent =
+    !live || !liveTeamA || !liveTeamB ? (
+      <View style={styles.scoreboardEmpty}>
+        <Text style={styles.inlineEmptyTitle}>Nenhuma partida rolando</Text>
+        <Text style={styles.inlineEmptySubtitle}>
+          {canManage
+            ? 'Faça a chamada e sorteie os times na aba Chamada para começar.'
+            : 'Aguarde o organizador sortear os times.'}
+        </Text>
+      </View>
+    ) : (
+      <View style={styles.scoreboard}>
           <View style={styles.liveClockRow}>
             <View style={[styles.liveMinutePill, timerRunning && styles.liveMinutePillRunning]}>
               {timerRunning ? <PulseDot color={colors.error} size={6} /> : null}
@@ -647,6 +652,13 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             </View>
           ) : null}
 
+      </View>
+    );
+
+  const matchCardSection = (
+    <View style={styles.sectionCard}>
+      {live && liveTeamA && liveTeamB ? (
+        <>
           {/* Lances da partida (súmula) */}
           <View style={styles.eventsBox}>
             {live.events.length === 0 ? (
@@ -755,6 +767,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             </>
           ) : null}
         </>
+      ) : (
+        <Text style={styles.eventsEmpty}>Os lances aparecem aqui quando a partida começar.</Text>
       )}
 
       {pelada.matches.length > 0 && (
@@ -1042,6 +1056,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     </TouchableOpacity>
   ) : null;
 
+  const effectiveLiveTab: LiveTab = liveTab ?? (pelada.teams.length > 0 ? 'match' : 'call');
+
   const filteredConfirmedForModal = allConfirmed.filter((p) => {
     const q = modalSearch.trim().toLowerCase();
     if (!q) return true;
@@ -1071,12 +1087,11 @@ export function LivePeladaScreen({ navigation, route }: Props) {
         >
           <TouchableOpacity
             onPress={() => navigation.goBack()}
-            style={[styles.backBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+            style={styles.backIconBtn}
             accessibilityRole="button"
-            accessibilityLabel="Voltar para detalhes da pelada"
+            accessibilityLabel="Voltar para a pelada"
           >
-            <Ionicons name="arrow-back" size={16} color={colors.textPrimary} />
-            <Text style={styles.backBtnText}>Voltar</Text>
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.topTitle} numberOfLines={1}>
             {pelada.title}
@@ -1091,12 +1106,27 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                 style={styles.gearBtn}
                 onPress={() => setShowConfigModal(true)}
                 accessibilityRole="button"
-                accessibilityLabel="Abrir configurações e regras da pelada"
+                accessibilityLabel="Regras de jogo e sorteio"
               >
-                <Ionicons name="settings-outline" size={18} color={colors.textPrimary} />
+                <Ionicons name="options-outline" size={19} color={colors.textPrimary} />
               </TouchableOpacity>
             )}
           </View>
+        </View>
+        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding }]}>
+          {scoreboardContent}
+        </View>
+        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
+          <UnderlineTabs<LiveTab>
+            accessibilityLabel="Seções ao vivo"
+            active={effectiveLiveTab}
+            onChange={setLiveTab}
+            tabs={[
+              { key: 'match', label: 'Partida' },
+              { key: 'teams', label: 'Times e fila' },
+              { key: 'call', label: 'Chamada' },
+            ]}
+          />
         </View>
       </View>
 
@@ -1115,25 +1145,22 @@ export function LivePeladaScreen({ navigation, route }: Props) {
         }
       >
         <View style={[styles.pageContainer, { maxWidth: containerMaxWidth }]}>
-          {isDesktop ? (
-            <View style={styles.desktopColumns}>
-              <View style={styles.desktopLeftCol}>
+          {effectiveLiveTab === 'match' &&
+            (isDesktop ? (
+              <View style={styles.desktopColumns}>
+                <View style={styles.desktopLeftCol}>{matchCardSection}</View>
+                <View style={styles.desktopRightCol}>{pitchSection}</View>
+              </View>
+            ) : (
+              <>
                 {matchCardSection}
-                {callAndDrawCard}
-                {finishSection}
-              </View>
-              <View style={styles.desktopRightCol}>
                 {pitchSection}
-                {teamsSection}
-                {statsCompactCard}
-              </View>
-            </View>
-          ) : (
+              </>
+            ))}
+          {effectiveLiveTab === 'teams' && teamsSection}
+          {effectiveLiveTab === 'call' && (
             <>
-              {matchCardSection}
-              {pitchSection}
               {callAndDrawCard}
-              {teamsSection}
               {statsCompactCard}
               {finishSection}
             </>
@@ -1705,10 +1732,6 @@ const styles = themed(() => StyleSheet.create({
     fontWeight: '700',
   },
   eventsBox: {
-    marginTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderLight,
-    paddingTop: spacing.sm,
     gap: 6,
   },
   eventsEmpty: {
@@ -1851,6 +1874,32 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: colors.surfaceLight,
     minHeight: 44,
     justifyContent: 'center',
+  },
+  backIconBtn: {
+    width: 44,
+    height: 44,
+    marginLeft: -10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scoreboardWrap: { width: '100%', alignSelf: 'center' },
+  scoreboard: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.sm + 4,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  scoreboardEmpty: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: 4,
+    marginBottom: spacing.sm,
   },
   topBarWrapper: {
     backgroundColor: colors.surface,

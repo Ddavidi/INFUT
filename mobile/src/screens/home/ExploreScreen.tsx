@@ -294,7 +294,7 @@ export function ExploreScreen({ navigation }: Props) {
                 )}
                 <ScalePressable
                   style={styles.emptyPrimaryBtn}
-                  onPress={() => navigation.navigate('Nova Pelada')}
+                  onPress={() => navigation.navigate('CreatePelada')}
                   accessibilityRole="button"
                   accessibilityLabel="Criar Pelada"
                 >

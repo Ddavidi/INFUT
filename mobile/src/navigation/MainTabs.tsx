@@ -1,14 +1,13 @@
 // Main Tabs Navigator — Night Pitch Design System with Vector Icons
 import React from 'react';
-import { Platform, View, StyleSheet } from 'react-native';
+import { Platform } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { FeedScreen } from '../screens/home/FeedScreen';
 import { ExploreScreen } from '../screens/home/ExploreScreen';
 import { RankingScreen } from '../screens/home/RankingScreen';
-import { CreatePeladaScreen } from '../screens/pelada/CreatePeladaScreen';
 import { EditProfileScreen } from '../screens/profile/EditProfileScreen';
-import { colors, fonts, borderRadius, spacing, themed } from '../constants/theme';
+import { colors, fonts, borderRadius, spacing } from '../constants/theme';
 import { useResponsive } from '../hooks/useResponsive';
 
 const Tab = createBottomTabNavigator();
@@ -75,10 +74,10 @@ export function MainTabs() {
         name="Feed"
         component={FeedScreen}
         options={{
-          title: 'Peladas',
+          title: 'Início',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? 'football' : 'football-outline'}
+              name={focused ? 'home' : 'home-outline'}
               size={22}
               color={color}
             />
@@ -96,22 +95,6 @@ export function MainTabs() {
               size={22}
               color={color}
             />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Nova Pelada"
-        component={CreatePeladaScreen}
-        options={{
-          title: 'Criar',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={[styles.createIconWrap, focused && styles.createIconWrapActive]}>
-              <Ionicons
-                name="add"
-                size={20}
-                color={focused ? colors.textInverse : color}
-              />
-            </View>
           ),
         }}
       />
@@ -147,19 +130,3 @@ export function MainTabs() {
   );
 }
 
-const styles = themed(() => StyleSheet.create({
-  createIconWrap: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    borderWidth: 1.5,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surfaceLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  createIconWrapActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-}));

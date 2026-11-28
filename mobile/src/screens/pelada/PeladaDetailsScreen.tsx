@@ -35,11 +35,15 @@ import { getPositionsForSport } from '../../constants/sports';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
 import { Ionicons } from '@expo/vector-icons';
-import { FadeInView, PulseDot } from '../../components/ui/Motion';
+import { FadeInView } from '../../components/ui/Motion';
+import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
+import { ActionSheet, ActionSheetItem } from '../../components/ui/ActionSheet';
+import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
+import { copyPixKey } from '../../utils/clipboard';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PeladaDetails'>;
 
-type DetailTab = 'attendance' | 'finance';
+type DetailTab = 'game' | 'list' | 'cash' | 'history';
 
 const HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
 
@@ -64,7 +68,8 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<DetailTab>('attendance');
+  const [activeTab, setActiveTab] = useState<DetailTab>('game');
+  const [showManageSheet, setShowManageSheet] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [configInitialTab, setConfigInitialTab] = useState<ConfigModalTab>('rules');
   const [rsvpPosition, setRsvpPosition] = useState<string>('');
@@ -196,20 +201,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   async function handleCopyPix() {
     if (!pelada?.pixKey) return;
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(pelada.pixKey);
-        showMessage('Pix copiado!', `Chave Pix: ${pelada.pixKey}`);
-        return;
-      } catch {
-        // Fallback
-      }
-    }
-    try {
-      await Share.share({ message: pelada.pixKey });
-    } catch {
-      showMessage('Chave Pix', pelada.pixKey);
-    }
+    await copyPixKey(pelada.pixKey);
   }
 
   async function handleOpenMaps() {
@@ -326,7 +318,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   const peladaStatus = pelada.status || 'OPEN';
   const showPaymentStatusOnList = hasAnyPrice(pelada);
-  const effectiveTab: DetailTab = canManage ? activeTab : 'attendance';
+  const effectiveTab: DetailTab = !canManage && activeTab === 'cash' ? 'game' : activeTab;
 
   function renderPlayerRow(player: PeladaPlayer, index: number, showPayment = false) {
     return (
@@ -370,86 +362,45 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         </View>
       )}
 
-      <View style={styles.heroTagsRow}>
-        <View style={styles.sportTag}>
-          <Text style={styles.sportTagText}>{pelada.sport}</Text>
-        </View>
-        {pelada.isLatestEdition !== false && (
-          <View style={styles.nextGameBadge}>
-            <Ionicons name="sparkles" size={12} color={colors.info} />
-            <Text style={styles.nextGameBadgeText}>Próxima Pelada</Text>
-          </View>
-        )}
-        {pelada.recurrenceDays && pelada.recurrenceDays.includes(',') ? (
-          <View style={styles.neutralTag}>
-            <Text style={styles.neutralTagText}>2x na semana</Text>
-          </View>
-        ) : pelada.isRecurring ? (
-          <View style={styles.neutralTag}>
-            <Text style={styles.neutralTagText}>Semanal</Text>
-          </View>
-        ) : (
-          <View style={styles.neutralTag}>
-            <Text style={styles.neutralTagText}>Avulsa</Text>
-          </View>
-        )}
-        <View style={styles.neutralTag}>
-          <Text style={styles.neutralTagText}>
-            Desist. até {pelada.cancelDeadlineHours}h antes
-          </Text>
-        </View>
-      </View>
-
-      <Text style={styles.title}>{pelada.title}</Text>
-      <Text style={styles.organizerLine}>Organizado por {pelada.organizer.name}</Text>
-
-      <View style={styles.heroMetaBox}>
-        <View style={styles.metaLineRow}>
-          <Text style={styles.metaKey}>DATA</Text>
-          <Text style={styles.metaText}>
+      <View style={styles.infoGrid}>
+        <View style={styles.infoLine}>
+          <Text style={styles.infoKey}>Quando</Text>
+          <Text style={styles.infoValue}>
             {formatPeladaSchedule(pelada.dateTime, pelada.durationHours)}
           </Text>
         </View>
-        <View style={styles.metaLineRow}>
-          <Text style={styles.metaKey}>LOCAL</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.metaText}>{pelada.location}</Text>
+        <View style={styles.infoLine}>
+          <Text style={styles.infoKey}>Onde</Text>
+          <View style={styles.infoValueWrap}>
+            <Text style={styles.infoValue}>{pelada.location}</Text>
             {pelada.locationAddress ? (
-              <Text style={styles.metaSubTextClean}>{pelada.locationAddress}</Text>
+              <Text style={styles.infoSub}>{pelada.locationAddress}</Text>
             ) : null}
           </View>
+          <TouchableOpacity
+            onPress={handleOpenMaps}
+            style={styles.infoLink}
+            accessibilityRole="link"
+            accessibilityLabel="Abrir endereço no mapa"
+          >
+            <Text style={styles.infoLinkText}>Mapa</Text>
+          </TouchableOpacity>
         </View>
-        <View style={styles.metaLineRow}>
-          <Text style={styles.metaKey}>TAXA</Text>
-          <Text style={styles.metaText}>
-            {describePrices(pelada)}
+        <View style={styles.infoLine}>
+          <Text style={styles.infoKey}>Valores</Text>
+          <Text style={styles.infoValue}>{describePrices(pelada)}</Text>
+        </View>
+        <View style={styles.infoLine}>
+          <Text style={styles.infoKey}>Regras</Text>
+          <Text style={styles.infoValue}>{rulesSummary}</Text>
+        </View>
+        <View style={styles.infoLine}>
+          <Text style={styles.infoKey}>Organiza</Text>
+          <Text style={styles.infoValue}>
+            {pelada.organizer.name}
+            <Text style={styles.infoSub}>  ·  desistir até {pelada.cancelDeadlineHours}h antes</Text>
           </Text>
         </View>
-        <View style={styles.metaLineRow}>
-          <Text style={styles.metaKey}>REGRAS</Text>
-          <Text style={styles.metaText}>{rulesSummary}</Text>
-        </View>
-      </View>
-
-      <View style={styles.headerActionRow}>
-        <TouchableOpacity
-          style={[styles.secondaryActionBtn, styles.headerBtnBase, { flex: 1, flexDirection: 'row', gap: 6 }]}
-          onPress={handleShareInvite}
-          accessibilityRole="button"
-          accessibilityLabel="Compartilhar convite no WhatsApp"
-        >
-          <Ionicons name="share-social-outline" size={15} color={colors.textPrimary} />
-          <Text style={styles.secondaryActionText}>Compartilhar Convite</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.mapsBtn, { flexDirection: 'row', gap: 6 }]}
-          onPress={handleOpenMaps}
-          accessibilityRole="button"
-          accessibilityLabel="Abrir endereço no Google Maps"
-        >
-          <Ionicons name="navigate-outline" size={15} color={colors.textPrimary} />
-          <Text style={styles.mapsBtnText}>Maps</Text>
-        </TouchableOpacity>
       </View>
 
       {pelada.whatsappGroupUrl ? (
@@ -466,118 +417,147 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     </View>
   );
 
-  const lifecycleCardContent = (
-    <View style={styles.lifecycleCard}>
-      <View style={styles.lifecycleHeader}>
-        <View style={styles.lifecycleTitleRow}>
-          {peladaStatus === 'IN_PROGRESS' ? (
-            <PulseDot color={colors.error} size={8} />
-          ) : (
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    peladaStatus === 'OPEN'
-                      ? colors.success
-                      : colors.info,
-                },
-              ]}
-            />
-          )}
-          <Text style={styles.lifecycleTitle}>
-            {peladaStatus === 'OPEN'
-              ? 'Lista de presença aberta'
-              : peladaStatus === 'IN_PROGRESS'
-                ? 'Pelada em andamento'
-                : pelada.votingStatus === 'CLOSED'
-                  ? 'Finalizada — Resultado publicado'
-                  : 'Finalizada — Votação de MVP aberta'}
-          </Text>
-        </View>
-        <Text style={styles.lifecycleSubtitle}>
-          {peladaStatus === 'OPEN'
-            ? canManage
-              ? 'Quando a galera chegar em quadra, inicie a pelada para fazer a chamada e sortear os times.'
-              : 'Aguarde o organizador iniciar a pelada no horário do jogo.'
-            : peladaStatus === 'IN_PROGRESS'
-              ? 'Entre na tela ao vivo para acompanhar times, fila de próximos, cronômetro e placar.'
-              : pelada.votingStatus === 'CLOSED'
-                ? 'Confira os vencedores de MVP, o goleiro destaque e as estatísticas completas.'
-                : 'Participe da votação aberta para eleger o MVP e o goleiro destaque da rodada.'}
-        </Text>
+  const lifecycleAction: { label: string; onPress: () => void; live?: boolean } | null =
+    peladaStatus === 'IN_PROGRESS'
+      ? { label: 'Entrar ao vivo', live: true, onPress: () => navigation.navigate('LivePelada', { peladaId: pelada.id }) }
+      : peladaStatus === 'FINISHED'
+        ? {
+          label: pelada.votingStatus === 'CLOSED' ? 'Ver resultado e estatísticas' : 'Votar no MVP',
+          onPress: () => navigation.navigate('PostGame', { peladaId: pelada.id }),
+        }
+        : canManage && pelada.isLatestEdition !== false
+          ? { label: 'Iniciar pelada', onPress: handleStartPelada }
+          : null;
+
+  const bottomBarContent = (
+    <View style={styles.bottomBar}>
+      <View style={[styles.bottomBarInner, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding }]}>
+        <TouchableOpacity
+          style={[styles.shareIconBtn, !lifecycleAction && styles.shareWideBtn]}
+          onPress={handleShareInvite}
+          accessibilityRole="button"
+          accessibilityLabel="Compartilhar convite"
+        >
+          <Ionicons name="share-social-outline" size={20} color={colors.textPrimary} />
+          {!lifecycleAction ? <Text style={styles.shareWideText}>Compartilhar convite</Text> : null}
+        </TouchableOpacity>
+        {lifecycleAction ? (
+          <TouchableOpacity
+            style={[styles.bottomPrimaryBtn, lifecycleAction.live && { backgroundColor: colors.error }]}
+            disabled={actionLoading}
+            onPress={lifecycleAction.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={lifecycleAction.label}
+          >
+            <Text style={[styles.bottomPrimaryText, lifecycleAction.live && { color: '#FFFFFF' }]}>
+              {lifecycleAction.label}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
-
-      {peladaStatus === 'OPEN' && canManage && (
-        <TouchableOpacity
-          style={styles.lifecycleActionBtn}
-          disabled={actionLoading}
-          onPress={handleStartPelada}
-          accessibilityRole="button"
-          accessibilityLabel="Iniciar pelada"
-        >
-          <Text style={styles.lifecycleActionBtnText}>Iniciar Pelada</Text>
-        </TouchableOpacity>
-      )}
-
-      {peladaStatus === 'IN_PROGRESS' && (
-        <TouchableOpacity
-          style={[styles.lifecycleActionBtn, { backgroundColor: colors.error }]}
-          onPress={() => navigation.navigate('LivePelada', { peladaId: pelada.id })}
-          accessibilityRole="button"
-          accessibilityLabel="Entrar na pelada ao vivo"
-        >
-          <Text style={styles.lifecycleActionBtnText}>Entrar na Pelada ao Vivo</Text>
-        </TouchableOpacity>
-      )}
-
-      {peladaStatus === 'FINISHED' && (
-        <TouchableOpacity
-          style={styles.lifecycleActionBtn}
-          onPress={() => navigation.navigate('PostGame', { peladaId: pelada.id })}
-          accessibilityRole="button"
-          accessibilityLabel={
-            pelada.votingStatus === 'CLOSED'
-              ? 'Ver resultado oficial da pelada'
-              : 'Votar no MVP da pelada'
-          }
-        >
-          <Text style={styles.lifecycleActionBtnText}>
-            {pelada.votingStatus === 'CLOSED'
-              ? 'Ver Resultado Oficial e Estatísticas'
-              : 'Votar no MVP e Ver Estatísticas'}
-          </Text>
-        </TouchableOpacity>
-      )}
     </View>
   );
 
-  const tabsBarContent = canManage ? (
-    <View style={styles.tabBar}>
-      <TouchableOpacity
-        style={[styles.tabItem, effectiveTab === 'attendance' && styles.tabItemActive]}
-        onPress={() => setActiveTab('attendance')}
-        accessibilityRole="tab"
-        accessibilityLabel={`Presença (${pelada.confirmedCount})`}
-        accessibilityState={{ selected: effectiveTab === 'attendance' }}
-      >
-        <Text style={[styles.tabText, effectiveTab === 'attendance' && styles.tabTextActive]}>
-          Presença ({pelada.confirmedCount})
+  const pendingChargeCount =
+    pelada.financialSummary.pendingCount + pelada.financialSummary.waitingCount;
+
+  const manageItems: ActionSheetItem[] = [
+    {
+      key: 'members',
+      label: 'Membros e convidados',
+      description: 'Co-organizadores, mensalistas, convidados avulsos',
+      icon: 'people-outline',
+      onPress: () => navigation.navigate('ManageMembers', { peladaId: pelada.id }),
+    },
+    {
+      key: 'rules',
+      label: 'Regras de jogo e sorteio',
+      description: 'Jogadores por time, tempo, fila, limite de vitórias',
+      icon: 'options-outline',
+      onPress: () => {
+        setConfigInitialTab('rules');
+        setShowConfigModal(true);
+      },
+    },
+    {
+      key: 'details',
+      label: 'Dados, valores e Pix',
+      description: 'Data, local, preços, recorrência e chave Pix',
+      icon: 'create-outline',
+      onPress: () => {
+        setConfigInitialTab('details');
+        setShowConfigModal(true);
+      },
+    },
+    ...(pendingChargeCount > 0
+      ? [
+        {
+          key: 'charge',
+          label: `Cobrar pendentes (${pendingChargeCount})`,
+          description: 'Copia a cobrança para colar no WhatsApp',
+          icon: 'logo-whatsapp' as const,
+          onPress: handleSharePendingPaymentsWhatsApp,
+        },
+      ]
+      : []),
+    ...(isOrganizer
+      ? [
+        {
+          key: 'delete',
+          label: 'Excluir pelada',
+          icon: 'trash-outline' as const,
+          destructive: true,
+          onPress: handleDeletePelada,
+        },
+      ]
+      : []),
+  ];
+
+  const tabsBarContent = (
+    <UnderlineTabs<DetailTab>
+      accessibilityLabel="Seções da pelada"
+      active={effectiveTab}
+      onChange={setActiveTab}
+      tabs={[
+        { key: 'game', label: 'Jogo' },
+        { key: 'list', label: 'Lista', count: pelada.confirmedCount },
+        ...(canManage ? [{ key: 'cash' as const, label: 'Caixa' }] : []),
+        { key: 'history', label: 'Histórico' },
+      ]}
+    />
+  );
+
+  const whoIsGoingContent = (
+    <TouchableOpacity
+      style={styles.whoRow}
+      onPress={() => setActiveTab('list')}
+      accessibilityRole="button"
+      accessibilityLabel="Ver lista completa de presença"
+    >
+      <View style={styles.whoAvatars}>
+        {allConfirmed.slice(0, 4).map((p, i) => (
+          <View key={p.id} style={[styles.whoAvatar, i > 0 && { marginLeft: -8 }]}>
+            <Text style={styles.whoAvatarText}>
+              {(p.displayName || '?').split(' ').map((w) => w.charAt(0)).slice(0, 2).join('').toUpperCase()}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.whoTitle}>
+          {confirmedLine.length} na linha · {confirmedGoalkeepers.length}{' '}
+          {confirmedGoalkeepers.length === 1 ? 'goleiro' : 'goleiros'}
         </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.tabItem, effectiveTab === 'finance' && styles.tabItemActive]}
-        onPress={() => setActiveTab('finance')}
-        accessibilityRole="tab"
-        accessibilityLabel="Financeiro"
-        accessibilityState={{ selected: effectiveTab === 'finance' }}
-      >
-        <Text style={[styles.tabText, effectiveTab === 'finance' && styles.tabTextActive]}>
-          Financeiro (Caixa)
+        <Text style={styles.whoSub}>
+          {waitlist.length > 0 ? `${waitlist.length} na espera` : 'ninguém na espera'}
+          {pelada.maxPlayers
+            ? ` · ${Math.max(0, pelada.maxPlayers - confirmedLine.length)} vagas`
+            : ''}
         </Text>
-      </TouchableOpacity>
-    </View>
-  ) : null;
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </TouchableOpacity>
+  );
 
   const pixCardContent =
     pelada.pixKey || hasAnyPrice(pelada) ? (
@@ -737,44 +717,59 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
             );
           })()}
 
-          <View style={styles.rsvpRow}>
-            <TouchableOpacity
-              style={[styles.rsvpBtn, { backgroundColor: colors.primary }]}
-              disabled={actionLoading}
-              onPress={() =>
-                runAction(() =>
-                  rsvpPelada(pelada.id, {
-                    status: 'CONFIRMED',
-                    isGoalkeeper: false,
-                    ...(rsvpPosition ? { position: rsvpPosition } : {}),
-                  })
-                )
-              }
-            >
-              <Text style={styles.rsvpBtnDarkText}>Confirmar Linha</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.rsvpBtn, styles.secondaryActionBtn]}
-              disabled={actionLoading}
-              onPress={() =>
-                runAction(() =>
-                  rsvpPelada(pelada.id, { status: 'CONFIRMED', isGoalkeeper: true })
-                )
-              }
-            >
-              <Text style={styles.secondaryActionText}>Sou Goleiro</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.rsvpBtn, styles.declineBtn]}
-              disabled={actionLoading}
-              onPress={() =>
-                runAction(() => rsvpPelada(pelada.id, { status: 'DECLINED' }))
-              }
-            >
-              <Text style={styles.declineBtnText}>Não vou</Text>
-            </TouchableOpacity>
+          <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Como você vai">
+            {(
+              [
+                {
+                  key: 'line',
+                  label: 'Linha',
+                  selected: pelada.myStatus === 'CONFIRMED' && !pelada.myPlayer?.isGoalkeeper,
+                  onPress: () =>
+                    runAction(() =>
+                      rsvpPelada(pelada.id, {
+                        status: 'CONFIRMED',
+                        isGoalkeeper: false,
+                        ...(rsvpPosition ? { position: rsvpPosition } : {}),
+                      })
+                    ),
+                },
+                {
+                  key: 'gk',
+                  label: 'Goleiro',
+                  selected: pelada.myStatus === 'CONFIRMED' && Boolean(pelada.myPlayer?.isGoalkeeper),
+                  onPress: () =>
+                    runAction(() => rsvpPelada(pelada.id, { status: 'CONFIRMED', isGoalkeeper: true })),
+                },
+                {
+                  key: 'no',
+                  label: 'Não vou',
+                  selected: pelada.myStatus === 'DECLINED',
+                  onPress: () => runAction(() => rsvpPelada(pelada.id, { status: 'DECLINED' })),
+                },
+              ] as const
+            ).map((opt) => (
+              <TouchableOpacity
+                key={opt.key}
+                style={[
+                  styles.segmentBtn,
+                  opt.selected && (opt.key === 'no' ? styles.segmentBtnNo : styles.segmentBtnYes),
+                ]}
+                disabled={actionLoading}
+                onPress={opt.onPress}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: opt.selected }}
+                accessibilityLabel={opt.label}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    opt.selected && (opt.key === 'no' ? styles.segmentTextNo : styles.segmentTextYes),
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
         </>
       ) : (
@@ -1018,54 +1013,48 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   return (
     <View style={styles.container}>
-      {/* Top Bar */}
-      <View
-        style={[
-          styles.topBar,
-          {
-            maxWidth: containerMaxWidth,
-            paddingHorizontal: pagePadding,
-            paddingTop: topSpace,
-          },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={[styles.backBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
-          accessibilityRole="button"
-          accessibilityLabel="Voltar para a lista anterior"
-        >
-          <Ionicons name="arrow-back" size={16} color={colors.textPrimary} />
-          <Text style={styles.backBtnText}>Voltar</Text>
-        </TouchableOpacity>
-        <View style={styles.topBarRight}>
-          {canManage && (
+      {/* Topo fixo: voltar, nome, gerenciar, etapa e abas */}
+      <View style={styles.topArea}>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding, paddingTop: topSpace }]}>
+          <View style={styles.topBar}>
             <TouchableOpacity
-              style={[styles.membersTopBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
-              onPress={() => navigation.navigate('ManageMembers', { peladaId: pelada.id })}
+              onPress={() => navigation.goBack()}
+              style={styles.backIconBtn}
               accessibilityRole="button"
-              accessibilityLabel="Configurar membros da pelada"
+              accessibilityLabel="Voltar"
             >
-              <Ionicons name="people-outline" size={14} color={colors.textPrimary} />
-              <Text style={styles.membersTopBtnText}>Membros</Text>
+              <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
-          )}
-          {canManage && (
-            <TouchableOpacity
-              style={styles.gearTopBtn}
-              onPress={() => {
-                setConfigInitialTab('rules');
-                setShowConfigModal(true);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Configurar regras de jogo, sorteio e dados da pelada"
-            >
-              <Ionicons name="settings-outline" size={18} color={colors.textPrimary} />
-            </TouchableOpacity>
-          )}
-          <View style={styles.codePill}>
-            <Text style={styles.codePillText}>#{pelada.inviteCode}</Text>
+            <View style={styles.topTitleWrap}>
+              <Text style={styles.topTitle} numberOfLines={1}>
+                {pelada.title}
+              </Text>
+              <Text style={styles.topSubtitle} numberOfLines={1}>
+                {pelada.sport} ·{' '}
+                {pelada.recurrenceDays && pelada.recurrenceDays.includes(',')
+                  ? '2x na semana'
+                  : pelada.isRecurring
+                    ? 'semanal'
+                    : 'avulsa'}{' '}
+                · #{pelada.inviteCode}
+              </Text>
+            </View>
+            {canManage ? (
+              <TouchableOpacity
+                style={styles.manageBtn}
+                onPress={() => setShowManageSheet(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Gerenciar pelada"
+              >
+                <Ionicons name="options-outline" size={17} color={colors.textPrimary} />
+                <Text style={styles.manageBtnText}>Gerenciar</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
+          <LifecycleStepper status={peladaStatus} />
+        </View>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
+          {tabsBarContent}
         </View>
       </View>
 
@@ -1084,43 +1073,31 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         }
       >
         <FadeInView duration={220} offsetY={8} style={[styles.pageContainer, { maxWidth: containerMaxWidth }]}>
-          {effectiveTab === 'attendance' ? (
-            isDesktop ? (
+          {effectiveTab === 'game' &&
+            (isDesktop ? (
               <View style={styles.desktopColumns}>
-                <View style={styles.desktopLeftCol}>
-                  {headerCardContent}
-                  {lifecycleCardContent}
-                  {tabsBarContent}
+                <View style={styles.desktopLeftCol}>{headerCardContent}</View>
+                <View style={styles.desktopRightCol}>
                   {rsvpCardContent}
                   {pixCardContent}
-                </View>
-                <View style={styles.desktopRightCol}>
-                  {rostersContent}
-                  {pastEditionsContent}
+                  {whoIsGoingContent}
                 </View>
               </View>
             ) : (
               <>
                 {headerCardContent}
-                {lifecycleCardContent}
-                {tabsBarContent}
-                {pixCardContent}
                 {rsvpCardContent}
-                {rostersContent}
-                {pastEditionsContent}
+                {pixCardContent}
+                {whoIsGoingContent}
               </>
-            )
-          ) : (
-            <>
-              {headerCardContent}
-              {lifecycleCardContent}
-              {tabsBarContent}
-              {pastEditionsContent}
-            </>
-          )}
+            ))}
+
+          {effectiveTab === 'list' && rostersContent}
+
+          {effectiveTab === 'history' && pastEditionsContent}
 
           {/* TAB 2: FINANCEIRO (EXCLUSIVO PARA ORGANIZADORES) */}
-          {canManage && effectiveTab === 'finance' && (
+          {canManage && effectiveTab === 'cash' && (
             <View>
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderRow}>
@@ -1340,14 +1317,19 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
             </View>
           )}
 
-          {/* Organizer Delete Pelada */}
-          {isOrganizer && (
-            <TouchableOpacity style={styles.deletePeladaBtn} onPress={handleDeletePelada}>
-              <Text style={styles.deletePeladaText}>Cancelar / Excluir Pelada</Text>
-            </TouchableOpacity>
-          )}
         </FadeInView>
       </ScrollView>
+
+      {bottomBarContent}
+
+      {canManage && (
+        <ActionSheet
+          visible={showManageSheet}
+          title="Gerenciar pelada"
+          items={manageItems}
+          onClose={() => setShowManageSheet(false)}
+        />
+      )}
 
       {canManage && (
         <PeladaConfigModal
@@ -1586,16 +1568,125 @@ const styles = themed(() => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm + 2,
   },
+  topArea: {
+    backgroundColor: colors.background,
+    alignItems: 'center',
+  },
+  topInner: { width: '100%', gap: spacing.sm + 4 },
   topBar: {
-    width: '100%',
-    alignSelf: 'center',
-    paddingBottom: spacing.sm,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
     alignItems: 'center',
     gap: spacing.xs,
   },
+  backIconBtn: {
+    width: 44,
+    height: 44,
+    marginLeft: -10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topTitleWrap: { flex: 1, minWidth: 0 },
+  topTitle: { color: colors.textPrimary, fontSize: fonts.sizes.lg, fontWeight: '700' },
+  topSubtitle: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
+  manageBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.sm + 2,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  manageBtnText: { color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '600' },
+  infoGrid: { gap: spacing.sm + 4 },
+  infoLine: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  infoKey: { width: 72, color: colors.textMuted, fontSize: fonts.sizes.md - 1, lineHeight: 21 },
+  infoValueWrap: { flex: 1, minWidth: 0 },
+  infoValue: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.md - 1, lineHeight: 21 },
+  infoSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, lineHeight: 18 },
+  infoLink: { minHeight: 32, justifyContent: 'center', paddingHorizontal: spacing.xs },
+  infoLinkText: { color: colors.primary, fontSize: fonts.sizes.sm, fontWeight: '700' },
+  segment: {
+    flexDirection: 'row',
+    gap: 6,
+    padding: 4,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: borderRadius.sm + 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentBtnYes: { backgroundColor: colors.success },
+  segmentBtnNo: { backgroundColor: colors.errorSoft },
+  segmentText: { color: colors.textSecondary, fontSize: fonts.sizes.sm, fontWeight: '600' },
+  segmentTextYes: { color: colors.background, fontWeight: '700' },
+  segmentTextNo: { color: colors.error, fontWeight: '700' },
+  whoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 4,
+    padding: spacing.sm + 4,
+    minHeight: 64,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    marginBottom: spacing.md,
+  },
+  whoAvatars: { flexDirection: 'row' },
+  whoAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    backgroundColor: colors.surfaceElevated,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whoAvatarText: { color: colors.textPrimary, fontSize: 11, fontWeight: '700' },
+  whoTitle: { color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '600' },
+  whoSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
+  bottomBar: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  bottomBarInner: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingTop: spacing.sm + 4,
+    paddingBottom: spacing.md,
+  },
+  shareIconBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareWideBtn: { flex: 1, flexDirection: 'row', gap: spacing.sm },
+  shareWideText: { color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '600' },
+  bottomPrimaryBtn: {
+    flex: 1,
+    height: 52,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomPrimaryText: { color: colors.textInverse, fontSize: fonts.sizes.md, fontWeight: '700' },
   backBtn: { minHeight: 44, justifyContent: 'center', paddingRight: spacing.md },
   backBtnText: { color: colors.textPrimary, fontSize: fonts.sizes.md, fontWeight: '800' },
   topBarRight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },

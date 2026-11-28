@@ -9,6 +9,7 @@ import {
   Switch,
 } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { createPelada } from '../../services/peladaService';
@@ -137,7 +138,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
         'Peladinha criada!',
         `Codigo de convite: ${created.inviteCode}`
       );
-      navigation.navigate('PeladaDetails', { peladaId: created.id });
+      navigation.replace('PeladaDetails', { peladaId: created.id });
     } catch (error: any) {
       const msg = error.response?.data?.error || 'Erro ao criar peladinha';
       showMessage('Erro', msg);
@@ -383,7 +384,16 @@ export function CreatePeladaScreen({ navigation }: Props) {
     >
       <View style={[styles.pageContainer, { maxWidth: containerMaxWidth }]}>
         <View style={styles.headerBlock}>
-          <Text style={styles.title}>Nova Peladinha</Text>
+          <TouchableOpacity
+            onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('MainTabs'))}
+            style={styles.backLink}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Ionicons name="arrow-back" size={18} color={colors.textPrimary} />
+            <Text style={styles.backLinkText}>Voltar</Text>
+          </TouchableOpacity>
+          <Text style={styles.title}>Nova pelada</Text>
           <Text style={styles.subtitle}>
             Configure local, vagas, sorteio e financeiro em segundos
           </Text>
@@ -435,6 +445,15 @@ const styles = themed(() => StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
+  backLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    marginBottom: spacing.sm,
+  },
+  backLinkText: { color: colors.textPrimary, fontSize: fonts.sizes.md, fontWeight: '600' },
   headerBlock: {
     marginBottom: spacing.lg,
   },

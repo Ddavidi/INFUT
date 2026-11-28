@@ -33,7 +33,13 @@ Definidas em `mobile/src/constants/theme.ts` (`palettes`). A escolha fica salva 
 
 Contraste: texto do botão principal (`textInverse`) ≥ 4.5:1 sobre `primary` em todas as paletas; `textMuted` ≥ 4.5:1 sobre `surface`.
 
-## 4. Como escrever estilos
+## 4. Organização das telas (Direção A — "Súmula")
+- **Abas principais:** Início · Explorar · Ranking · Perfil. "Criar pelada" é um botão no Início (tela `CreatePelada` na pilha).
+- **Início:** destaque da próxima pelada com a ação do momento (`utils/peladaState.ts › getNextAction`: Confirmar presença → Pagar via Pix → Entrar ao vivo → Votar no MVP → Ver resultado), depois "Minhas peladas" em linhas com data grande e chip de status. No desktop, coluna de Pendências.
+- **Pelada:** topo fixo com nome, botão **Gerenciar** (só organizador, `ActionSheet`), faixa de etapa (`LifecycleStepper`) e abas `UnderlineTabs`: Jogo · Lista · Caixa (só gestão) · Histórico. A ação do momento fica fixa embaixo, ao lado de Compartilhar.
+- **Ao vivo:** placar, cronômetro e botões de gol fixos no topo; abas Partida (lances + **campo com quem está jogando**) · Times e fila · Chamada. O campo (`MatchPitch`) é a assinatura do app e não sai da aba Partida.
+
+## 5. Como escrever estilos
 ```ts
 import { colors, themed } from '../constants/theme';
 const styles = themed(() => StyleSheet.create({ card: { backgroundColor: colors.card } }));
