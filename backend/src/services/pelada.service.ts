@@ -630,7 +630,11 @@ export class PeladaService {
     const eligibleVotersCount = eligibleVoters.length;
 
     const isVotingClosed = envelope.votingStatus === 'CLOSED';
-    const mvpRanking = isVotingClosed ? this.buildVoteRanking(players, 'votedMvpForId') : [];
+    // so conta voto em quem foi a pelada (presente na chamada)
+    const poolIds = new Set(eligibleVoters.map((p: any) => p.id));
+    const mvpRanking = isVotingClosed
+      ? this.buildVoteRanking(players, 'votedMvpForId').filter((e) => poolIds.has(e.playerId))
+      : [];
 
     // Selecao da pelada: votos ficam secretos ate fechar a votacao
     const lineupSize = lineupSizeFor(envelope.config.playersPerTeam || pelada.playersPerTeam);
@@ -666,7 +670,7 @@ export class PeladaService {
       : null;
     for (const p of players) delete p.lineupVote;
     const goalkeeperRanking = isVotingClosed
-      ? this.buildVoteRanking(players, 'votedGoalkeeperForId')
+      ? this.buildVoteRanking(players, 'votedGoalkeeperForId').filter((e) => poolIds.has(e.playerId))
       : [];
 
     const playersMaxUpdatedAt = (pelada.players || []).reduce(
