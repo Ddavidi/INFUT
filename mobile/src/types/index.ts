@@ -373,6 +373,13 @@ export interface Pelada {
   votingClosesAt?: string | null;
   /** Selecao da pelada (escalacao votada no pos-jogo) */
   lineup?: PeladaLineup;
+  /** quem foi a pelada: so eles votam e recebem voto */
+  votingCandidateIds?: string[];
+  /** quem ainda nao votou (so o nome; o voto e secreto) */
+  pendingVoters?: {
+    mvp: { id: string; name: string; photoUrl: string | null }[];
+    lineup: { id: string; name: string; photoUrl: string | null }[];
+  } | null;
   votesCastCount?: number;
   eligibleVotersCount?: number;
   matches: MatchRecord[];

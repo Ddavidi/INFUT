@@ -31,6 +31,8 @@ interface Props {
   showVotes?: boolean;
   /** campo mais baixo (para caber a lista de jogadores junto) */
   compact?: boolean;
+  /** altura / largura do campo (sobrepoe o padrao) */
+  ratio?: number;
 }
 
 function shortName(name: string): string {
@@ -40,11 +42,12 @@ function shortName(name: string): string {
   return `${parts[0]} ${last.length > 1 ? `${last[0]}.` : last}`;
 }
 
-export function LineupPitch({ formation, goalkeeper, line, activeSlot, onPressSlot, showVotes, compact }: Props) {
+export function LineupPitch({ formation, goalkeeper, line, activeSlot, onPressSlot, showVotes, compact, ratio: ratioProp }: Props) {
   const [width, setWidth] = useState(0);
-  const ratio = compact ? 0.82 : 1.15;
+  const ratio = ratioProp ?? (compact ? 0.82 : 1.15);
   const height = width > 0 ? Math.round(width * ratio) : 0;
-  const size = width > 0 ? Math.max(32, Math.min(compact ? 44 : 52, Math.round(width / (compact ? 10 : 8.5)))) : 44;
+  const size = width > 0 ? Math.max(30, Math.min(compact ? 44 : 52, Math.round(width / (compact ? 10 : 7)))) : 44;
+  const slotWidth = Math.max(56, Math.min(size + 28, Math.floor(width / Math.max(2, ...formation) - 4)));
 
   // indices dos espacos de cada linha (defesa primeiro)
   const rows: number[][] = [];
@@ -57,7 +60,7 @@ export function LineupPitch({ formation, goalkeeper, line, activeSlot, onPressSl
     const active = activeSlot === key;
     const editable = Boolean(onPressSlot);
     const content = (
-      <View style={[styles.slot, { width: Math.max(68, size + 28) }]}>
+      <View style={[styles.slot, { width: slotWidth }]}>
         <View>
           {player ? (
             <Avatar

@@ -1113,6 +1113,13 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     return p.displayName.toLowerCase().includes(q) || (p.position || '').toLowerCase().includes(q);
   });
 
+  // disseram que nao iam: aparecem desmarcados no fim da chamada (se vierem, o organizador marca)
+  const declinedForCall = pelada.players.filter((p) => {
+    if (p.status !== 'DECLINED') return false;
+    const q = modalSearch.trim().toLowerCase();
+    return !q || p.displayName.toLowerCase().includes(q);
+  });
+
   const statsCandidates = allConfirmed.filter(
     (p) =>
       p.attendanceStatus === 'PRESENT' ||
@@ -1335,6 +1342,34 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                     </View>
                   );
                 })}
+                {declinedForCall.length > 0 ? (
+                  <View style={{ marginTop: spacing.md, gap: 6 }}>
+                    <Text style={styles.statsLabel}>Disseram que não iam ({declinedForCall.length})</Text>
+                    {declinedForCall.map((player) => (
+                      <View key={player.id} style={[styles.callRow, { opacity: 0.75 }]}>
+                        <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={32} />
+                        <View style={{ flex: 1, minWidth: 110 }}>
+                          <Text style={styles.playerName} numberOfLines={1}>
+                            {player.displayName}
+                          </Text>
+                          <Text style={styles.statsLabel}>Marcou que não ia</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.segBtn}
+                          disabled={actionLoading}
+                          hitSlop={HIT_SLOP}
+                          onPress={() =>
+                            runAction(() => updatePlayerCheckin(pelada.id, player.id, { attendanceStatus: 'PRESENT' }))
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`${player.displayName} veio mesmo assim`}
+                        >
+                          <Text style={styles.segBtnText}>Veio</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </ScrollView>
             </View>
           </View>

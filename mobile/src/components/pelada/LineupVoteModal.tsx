@@ -18,6 +18,15 @@ interface Props {
   onSubmit: (vote: { goalkeeperId: string; lineIds: string[] }) => void;
 }
 
+const PITCH_RATIO = 1.55;
+
+/** "Pedro Marra Turra" -> "Pedro T." */
+function shortName(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length <= 1) return name;
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+}
+
 function statsLine(p: PeladaPlayer) {
   const parts = [`${p.goals || 0}G`, `${p.assists || 0}A`, `${p.wins || 0}V`];
   return parts.join(' · ');
@@ -29,6 +38,7 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
   const [line, setLine] = useState<(string | null)[]>([]);
   const [active, setActive] = useState<'gk' | number | null>('gk');
   const [search, setSearch] = useState('');
+  const [bodyWidth, setBodyWidth] = useState(0);
   useEscapeKey(visible, onClose);
 
   useEffect(() => {
@@ -84,11 +94,16 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
     return [...base].sort((a, b) => {
       if (active === 'gk' && a.isGoalkeeper !== b.isGoalkeeper) return a.isGoalkeeper ? -1 : 1;
       if (chosen.has(a.id) !== chosen.has(b.id)) return chosen.has(a.id) ? 1 : -1;
-      return (b.goals || 0) - (a.goals || 0) || (b.assists || 0) - (a.assists || 0) || (b.wins || 0) - (a.wins || 0);
+      return a.displayName.localeCompare(b.displayName, 'pt-BR', { sensitivity: 'base' });
     });
   }, [candidates, search, gk, line, active]);
 
   const activeLabel = active === 'gk' ? 'o goleiro' : active === null ? null : 'um jogador de linha';
+
+  // campo de um lado e jogadores do outro
+  const GAP = 10;
+  const pitchWidth = bodyWidth > 0 ? Math.round((bodyWidth - GAP) * 0.53) : 0;
+  const pitchHeight = Math.round(pitchWidth * PITCH_RATIO);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -104,53 +119,69 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
             </TouchableOpacity>
           </View>
 
-          <ScrollView contentContainerStyle={{ gap: spacing.md }} keyboardShouldPersistTaps="handled">
-            <LineupPitch
-              formation={formation}
-              goalkeeper={toSlot(gk)}
-              line={line.map(toSlot)}
-              activeSlot={active}
-              onPressSlot={setActive}
-              compact
+          <View
+            style={{ flexShrink: 1, gap: spacing.sm }}
+            onLayout={(e) => setBodyWidth(e.nativeEvent.layout.width)}
+          >
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Buscar jogador"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.search, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
             />
-
-            {activeLabel ? (
-              <View style={{ gap: spacing.sm }}>
-                <Text style={styles.pickTitle}>Escolha {activeLabel}</Text>
-                <TextInput
-                  value={search}
-                  onChangeText={setSearch}
-                  placeholder="Buscar jogador"
-                  placeholderTextColor={colors.textMuted}
-                  style={[styles.search, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+            <View style={styles.split}>
+              <View style={{ width: pitchWidth }}>
+                <LineupPitch
+                  formation={formation}
+                  goalkeeper={toSlot(gk)}
+                  line={line.map(toSlot)}
+                  activeSlot={active}
+                  onPressSlot={setActive}
+                  ratio={PITCH_RATIO}
                 />
-                {list.map((p) => {
-                  const where = gk === p.id ? 'No gol' : line.includes(p.id) ? 'Na linha' : null;
-                  return (
-                    <TouchableOpacity
-                      key={p.id}
-                      style={[styles.pick, where && styles.pickChosen]}
-                      onPress={() => place(p.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Escolher ${p.displayName}`}
-                    >
-                      <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={36} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.pickName} numberOfLines={1}>
-                          {p.displayName}
-                          {p.isGoalkeeper ? <Text style={styles.gkTag}>  goleiro</Text> : null}
-                        </Text>
-                        <Text style={styles.pickStats}>{statsLine(p)}</Text>
-                      </View>
-                      {where ? <Text style={styles.where}>{where}</Text> : null}
-                    </TouchableOpacity>
-                  );
-                })}
               </View>
-            ) : (
-              <Text style={styles.done}>Seleção completa. Toque em uma posição para trocar.</Text>
-            )}
-          </ScrollView>
+              <View style={[styles.side, { height: pitchHeight || undefined }]}>
+                <Text style={styles.sideTitle} numberOfLines={2}>
+                  {activeLabel ? `Escolha ${activeLabel}` : 'Completa! Toque numa posição para trocar'}
+                </Text>
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} keyboardShouldPersistTaps="handled">
+                  {list.map((p) => {
+                    const where = gk === p.id ? 'gol' : line.includes(p.id) ? 'linha' : null;
+                    return (
+                      <TouchableOpacity
+                        key={p.id}
+                        style={[styles.pick, where && styles.pickChosen, !activeLabel && { opacity: 0.6 }]}
+                        disabled={!activeLabel}
+                        onPress={() => place(p.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Escolher ${p.displayName}`}
+                      >
+                        <View>
+                          <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={30} />
+                          {where ? (
+                            <View style={styles.check}>
+                              <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.pickName} numberOfLines={1}>
+                            {shortName(p.displayName)}
+                          </Text>
+                          <Text style={styles.pickStats} numberOfLines={1}>
+                            {p.isGoalkeeper ? 'goleiro · ' : ''}
+                            {statsLine(p)}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  {list.length === 0 ? <Text style={styles.pickStats}>Ninguém com esse nome.</Text> : null}
+                </ScrollView>
+              </View>
+            </View>
+          </View>
 
           <TouchableOpacity
             style={[styles.primary, (!complete || saving) && { opacity: 0.5 }]}
@@ -173,7 +204,7 @@ const styles = themed(() =>
     backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center', padding: spacing.sm },
     sheet: {
       width: '100%',
-      maxWidth: 520,
+      maxWidth: 640,
       maxHeight: '96%',
       backgroundColor: colors.surface,
       borderRadius: borderRadius.xl,
@@ -187,6 +218,22 @@ const styles = themed(() =>
     sub: { color: colors.textSecondary, fontSize: fonts.sizes.sm, marginTop: 2 },
     close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     pickTitle: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.md },
+    split: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+    side: { flex: 1, minWidth: 0, gap: 6 },
+    sideTitle: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.sm },
+    check: {
+      position: 'absolute',
+      right: -3,
+      bottom: -3,
+      width: 16,
+      height: 16,
+      borderRadius: 8,
+      backgroundColor: colors.primary,
+      borderWidth: 2,
+      borderColor: colors.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     search: {
       backgroundColor: colors.card,
       borderWidth: 1,
@@ -200,15 +247,16 @@ const styles = themed(() =>
     pick: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm + 2,
-      padding: spacing.sm,
+      gap: spacing.sm,
+      paddingVertical: 6,
+      paddingHorizontal: 8,
       borderRadius: borderRadius.md,
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
     },
-    pickChosen: { opacity: 0.6 },
-    pickName: { color: colors.textPrimary, fontWeight: '700', fontSize: fonts.sizes.sm + 1 },
+    pickChosen: { borderColor: colors.primaryBorder, backgroundColor: colors.primarySoft },
+    pickName: { color: colors.textPrimary, fontWeight: '700', fontSize: fonts.sizes.sm },
     gkTag: { color: colors.gold, fontWeight: '700', fontSize: 11 },
     pickStats: { color: colors.textMuted, fontSize: fonts.sizes.xs + 1, marginTop: 1 },
     where: { color: colors.primary, fontWeight: '700', fontSize: 11 },

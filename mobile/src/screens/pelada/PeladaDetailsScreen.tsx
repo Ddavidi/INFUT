@@ -370,7 +370,10 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const confirmedLine = pelada.players.filter(
     (p) => p.status === 'CONFIRMED' && !p.isGoalkeeper
   );
-  const waitlist = pelada.players.filter((p) => p.status === 'WAITLIST');
+  // lista de espera: ordem de chegada (decide quem sobe quando abre vaga)
+  const waitlist = pelada.players
+    .filter((p) => p.status === 'WAITLIST')
+    .sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime());
   const declined = pelada.players.filter((p) => p.status === 'DECLINED');
   const allConfirmed = pelada.players.filter((p) => p.status === 'CONFIRMED');
 

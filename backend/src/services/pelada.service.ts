@@ -197,6 +197,24 @@ function isPeladaFree(pelada: PricedPelada): boolean {
   );
 }
 
+/**
+ * Quem participa das votacoes (MVP e selecao): quem foi a pelada.
+ * Com chamada feita, so quem esta Presente; sem chamada, os confirmados que nao faltaram.
+ */
+export function votingPool<T extends { status?: string | null; attendanceStatus?: string | null }>(players: T[]): T[] {
+  const confirmed = players.filter((p) => p.status === 'CONFIRMED');
+  const present = confirmed.filter((p) => p.attendanceStatus === 'PRESENT');
+  if (present.length > 0) return present;
+  return confirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW' && p.attendanceStatus !== 'INJURED');
+}
+
+/** Ordem alfabetica (ignora acento e maiuscula) */
+export function byName(a: { displayName?: string; name?: string }, b: { displayName?: string; name?: string }) {
+  return String(a.displayName ?? a.name ?? '').localeCompare(String(b.displayName ?? b.name ?? ''), 'pt-BR', {
+    sensitivity: 'base',
+  });
+}
+
 /** Ajusta EXEMPT/PENDING conforme o valor devido; nunca mexe em PAID/WAITING_CONFIRMATION. */
 function resolvePaymentStatus(currentStatus: string | null | undefined, unitPrice: number): string {
   const current = currentStatus || 'PENDING';
@@ -554,10 +572,13 @@ export class PeladaService {
   }
 
   private formatPelada(pelada: any, currentUserId?: string) {
-    const players = (pelada.players || []).map((p: any) => ({
-      ...p,
-      displayName: p.user?.name || p.guestName || 'Convidado',
-    }));
+    // lista sempre em ordem alfabetica (a lista de espera continua pela ordem de chegada, no app)
+    const players = (pelada.players || [])
+      .map((p: any) => ({
+        ...p,
+        displayName: p.user?.name || p.guestName || 'Convidado',
+      }))
+      .sort(byName);
 
     const confirmedPlayers = players.filter((p: any) => p.status === 'CONFIRMED');
     const confirmedFieldCount = confirmedPlayers.filter((p: any) => !p.isGoalkeeper).length;
@@ -603,7 +624,8 @@ export class PeladaService {
     const envelope = this.parseTeamsEnvelope(pelada);
     const matches = this.safeJsonParse<MatchRecord[]>(pelada.matchesJson, []);
 
-    const eligibleVoters = confirmedPlayers.filter((p: any) => p.attendanceStatus !== 'NO_SHOW');
+    // so quem foi a pelada vota e recebe voto
+    const eligibleVoters = votingPool(players);
     const votesCastCount = eligibleVoters.filter((p: any) => Boolean(p.votedMvpForId)).length;
     const eligibleVotersCount = eligibleVoters.length;
 
@@ -620,7 +642,7 @@ export class PeladaService {
       for (const p of players) if (p.votedMvpForId) mvpVotesById[p.votedMvpForId] = (mvpVotesById[p.votedMvpForId] || 0) + 1;
       teamOfTheDay = buildTeamOfTheDay(
         lineupVotes,
-        confirmedPlayers.map((p: any) => ({
+        eligibleVoters.map((p: any) => ({
           id: p.id,
           name: p.displayName,
           photoUrl: p.user?.photoUrl || null,
@@ -633,6 +655,15 @@ export class PeladaService {
         lineupSize
       );
     }
+    // quem ainda nao votou (so o nome; o voto continua secreto)
+    const votingOpenNow = pelada.status === 'FINISHED' && !isVotingClosed;
+    const who = (p: any) => ({ id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null });
+    const pendingVoters = votingOpenNow
+      ? {
+        mvp: eligibleVoters.filter((p: any) => !p.votedMvpForId).map(who),
+        lineup: eligibleVoters.filter((p: any) => !parseLineupVote(p.lineupVote)).map(who),
+      }
+      : null;
     for (const p of players) delete p.lineupVote;
     const goalkeeperRanking = isVotingClosed
       ? this.buildVoteRanking(players, 'votedGoalkeeperForId')
@@ -696,6 +727,9 @@ export class PeladaService {
       financialSummary,
       mvpRanking,
       goalkeeperRanking,
+      /** ids de quem foi a pelada: so eles votam e recebem voto */
+      votingCandidateIds: eligibleVoters.map((p: any) => p.id),
+      pendingVoters,
       lineup: {
         size: lineupSize,
         formation: lineupFormation(lineupSize),
@@ -1783,6 +1817,8 @@ export class PeladaService {
       where: { id: playerRecordId },
       data: {
         ...(data.attendanceStatus !== undefined && { attendanceStatus: data.attendanceStatus }),
+        // disse que nao ia mas apareceu: volta para os confirmados
+        ...(data.attendanceStatus === 'PRESENT' && record.status !== 'CONFIRMED' && { status: 'CONFIRMED' }),
         ...(data.memberType !== undefined && {
           memberType: data.memberType,
           // mensalista e avulso podem ter valores diferentes
@@ -2550,6 +2586,20 @@ export class PeladaService {
       throw this.createHttpError(`Não vale votar em você mesmo para ${awardLabel}.`, 400);
     }
 
+    const pool = votingPool(
+      await prisma.peladaPlayer.findMany({
+        where: { peladaId },
+        select: { id: true, status: true, attendanceStatus: true },
+      })
+    );
+    const poolIds = new Set(pool.map((p) => p.id));
+    if (!poolIds.has(target.id)) {
+      throw this.createHttpError('Só dá para votar em quem foi a esta pelada.', 400);
+    }
+    if (!poolIds.has(voter.id) && !isOwner) {
+      throw this.createHttpError(`Só quem foi a esta pelada vota no ${awardLabel}.`, 403);
+    }
+
     await prisma.peladaPlayer.update({
       where: { id: voter.id },
       data: {
@@ -2560,14 +2610,12 @@ export class PeladaService {
 
     // Auto-close voting when all eligible confirmed players have cast their MVP vote
     if (field === 'votedMvpForId') {
-      const eligiblePlayers = await prisma.peladaPlayer.findMany({
-        where: {
-          peladaId,
-          status: 'CONFIRMED',
-          NOT: { attendanceStatus: 'NO_SHOW' },
-        },
-        select: { id: true, votedMvpForId: true },
-      });
+      const eligiblePlayers = votingPool(
+        await prisma.peladaPlayer.findMany({
+          where: { peladaId },
+          select: { id: true, votedMvpForId: true, status: true, attendanceStatus: true },
+        })
+      );
 
       if (
         eligiblePlayers.length > 0 &&
@@ -2609,14 +2657,17 @@ export class PeladaService {
       throw this.createHttpError('Não vale se escalar na própria seleção.', 400);
     }
 
-    const confirmed = await prisma.peladaPlayer.findMany({
-      where: { peladaId, status: 'CONFIRMED' },
-      select: { id: true, attendanceStatus: true },
-    });
-    // quem vota nao entra na propria selecao
-    const valid = new Set(
-      confirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW' && p.id !== voter.id).map((p) => p.id)
+    const pool = votingPool(
+      await prisma.peladaPlayer.findMany({
+        where: { peladaId },
+        select: { id: true, status: true, attendanceStatus: true },
+      })
     );
+    if (!pool.some((p) => p.id === voter.id)) {
+      throw this.createHttpError('Só quem foi a esta pelada monta a seleção.', 403);
+    }
+    // quem vota nao entra na propria selecao
+    const valid = new Set(pool.filter((p) => p.id !== voter.id).map((p) => p.id));
     const maxLine = Math.min(size, Math.max(0, valid.size - 1));
     if (lineIds.length < 1 || lineIds.length > size) {
       throw this.createHttpError(`Escolha de 1 a ${size} jogadores de linha.`, 400);

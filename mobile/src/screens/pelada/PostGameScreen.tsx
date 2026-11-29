@@ -37,6 +37,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { SummaryCardModal } from '../../components/pelada/SummaryCardModal';
 import { LineupPitch } from '../../components/pelada/LineupPitch';
 import { LineupVoteModal } from '../../components/pelada/LineupVoteModal';
+import { NotVotedBadge, PendingVoters } from '../../components/pelada/PendingVoters';
 import { buildDaySummary } from '../../utils/daySummary';
 import { canMakeSummaryImage } from '../../utils/summaryCard';
 
@@ -276,7 +277,12 @@ export function PostGameScreen({ navigation, route }: Props) {
   }
 
   const allConfirmed: PeladaPlayer[] = pelada.players.filter((p) => p.status === 'CONFIRMED');
-  const eligibleForVoting = allConfirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW');
+  // so quem foi a pelada vota e recebe voto (lista ja vem em ordem alfabetica)
+  const candidateIds = pelada.votingCandidateIds ? new Set(pelada.votingCandidateIds) : null;
+  const eligibleForVoting = allConfirmed.filter((p) =>
+    candidateIds ? candidateIds.has(p.id) : p.attendanceStatus !== 'NO_SHOW'
+  );
+  const iWent = Boolean(pelada.myPlayer && eligibleForVoting.some((p) => p.id === pelada.myPlayer!.id));
   const sortedStats = [...allConfirmed].sort(
     (a, b) =>
       b.goals * 3 +
@@ -289,12 +295,7 @@ export function PostGameScreen({ navigation, route }: Props) {
 
   const votingStatus = pelada.votingStatus || 'OPEN';
   const isVotingOpen = votingStatus === 'OPEN';
-  const canVote = Boolean(
-    (pelada.myPlayer &&
-      pelada.myStatus !== 'DECLINED' &&
-      pelada.myPlayer.attendanceStatus !== 'NO_SHOW') ||
-      canManage
-  );
+  const canVote = iWent || canManage;
   const hasVotedMvp = Boolean(pelada.myPlayer?.votedMvpForId);
   const myMvpTarget = allConfirmed.find((p) => p.id === pelada.myPlayer?.votedMvpForId);
 
@@ -327,12 +328,8 @@ export function PostGameScreen({ navigation, route }: Props) {
 
   // ===== Selecao da pelada =====
   const lineup = pelada.lineup;
-  const canVoteLineup = Boolean(
-    pelada.myPlayer && pelada.myStatus === 'CONFIRMED' && pelada.myPlayer.attendanceStatus !== 'NO_SHOW'
-  );
-  const lineupCandidates = allConfirmed.filter(
-    (p) => p.attendanceStatus !== 'NO_SHOW' && p.id !== pelada.myPlayer?.id
-  );
+  const canVoteLineup = iWent;
+  const lineupCandidates = eligibleForVoting.filter((p) => p.id !== pelada.myPlayer?.id);
   const slotOf = (id: string | null | undefined) => {
     const p = id ? allConfirmed.find((x) => x.id === id) : null;
     return p ? { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null } : null;
@@ -368,6 +365,8 @@ export function PostGameScreen({ navigation, route }: Props) {
         <Text style={styles.pgText}>
           Monte o time com os melhores de hoje: 1 goleiro e {lineup.size} na linha. O resultado sai junto com o MVP.
         </Text>
+        {canVoteLineup && !lineup.myVote ? <NotVotedBadge text="Você ainda não montou sua seleção" /> : null}
+        {pelada.pendingVoters ? <PendingVoters people={pelada.pendingVoters.lineup} label="Faltam montar" /> : null}
         {lineup.myVote ? (
           <LineupPitch
             formation={lineup.formation}
@@ -432,6 +431,8 @@ export function PostGameScreen({ navigation, route }: Props) {
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${voteProgressPct}%` }]} />
           </View>
+          {canVote && !hasVotedMvp ? <NotVotedBadge /> : null}
+          {pelada.pendingVoters ? <PendingVoters people={pelada.pendingVoters.mvp} /> : null}
 
           {hasVotedMvp && myMvpTarget ? (
             <View style={styles.pgMyVote}>
@@ -554,6 +555,7 @@ export function PostGameScreen({ navigation, route }: Props) {
         </View>
       )}
 
+      {lineupCard}
       <View style={styles.pgCard}>
         <View style={styles.pgHeadRow}>
           <Ionicons name="newspaper-outline" size={18} color={colors.textSecondary} />
@@ -640,7 +642,6 @@ export function PostGameScreen({ navigation, route }: Props) {
           onClose={closeCard}
         />
       </View>
-      {lineupCard}
     </>
   );
 
