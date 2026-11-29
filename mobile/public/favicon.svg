@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#070B12" stroke="#FE7F2D" stroke-width="3"/>
+  <defs>
+    <clipPath id="ballClip">
+      <circle cx="32" cy="32" r="22"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#ballClip)">
+    <circle cx="32" cy="32" r="22" fill="#F8FAFC"/>
+    <path d="M32 24.5 L39.1 29.7 L36.4 38.1 L27.6 38.1 L24.9 29.7 Z" fill="#0F172A"/>
+    <g stroke="#1E293B" stroke-width="1.8" stroke-linecap="round">
+      <line x1="32" y1="24.5" x2="32" y2="14"/>
+      <line x1="39.1" y1="29.7" x2="49.1" y2="26.4"/>
+      <line x1="36.4" y1="38.1" x2="42.6" y2="46.6"/>
+      <line x1="27.6" y1="38.1" x2="21.4" y2="46.6"/>
+      <line x1="24.9" y1="29.7" x2="14.9" y2="26.4"/>
+    </g>
+    <polygon points="32,8 38.5,12.5 36,16.5 28,16.5 25.5,12.5" fill="#0F172A"/>
+    <polygon points="54,24.5 51,31.5 46.5,29.5 48.5,22.5" fill="#0F172A"/>
+    <polygon points="46,51 39,50 40.5,45.5 47.5,44.5" fill="#0F172A"/>
+    <polygon points="18,51 16.5,44.5 23.5,45.5 25,50" fill="#0F172A"/>
+    <polygon points="10,24.5 15.5,22.5 17.5,29.5 13,31.5" fill="#0F172A"/>
+  </g>
+  <circle cx="32" cy="32" r="22" fill="none" stroke="#0F172A" stroke-width="2"/>
+</svg>

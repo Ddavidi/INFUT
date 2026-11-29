@@ -1,6 +1,6 @@
 // User API calls
 import api from './api';
-import { User, UpdateProfileInput, RankingPlayer } from '../types';
+import { User, UpdateProfileInput, RankingPlayer, SeasonMedal } from '../types';
 
 export async function getProfile(): Promise<User> {
   const response = await api.get('/users/me');
@@ -9,6 +9,12 @@ export async function getProfile(): Promise<User> {
 
 export async function getRanking(): Promise<RankingPlayer[]> {
   const response = await api.get('/users/ranking');
+  return response.data;
+}
+
+/** Medalhas de temporada (artilheiro, garcom, craque...) em todas as peladas */
+export async function getMyMedals(): Promise<SeasonMedal[]> {
+  const response = await api.get('/users/me/medals');
   return response.data;
 }
 

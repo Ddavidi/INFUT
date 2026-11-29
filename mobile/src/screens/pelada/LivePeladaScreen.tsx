@@ -528,7 +528,9 @@ export function LivePeladaScreen({ navigation, route }: Props) {
       ? 'Por Posição'
       : cfg.drawMode === 'RANDOM'
         ? 'Aleatório'
-        : 'Manual';
+        : cfg.drawMode === 'BALANCED'
+          ? 'Equilibrado'
+          : 'Manual';
 
   // ===== Súmula ao vivo: placar, cronômetro compartilhado e gols =====
   const live = pelada.liveMatch || null;
@@ -1023,6 +1025,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                 photo={teamPhotos[team.name]}
                 photoById={photoByPlayerId}
                 maxConsecutiveWins={cfg.maxConsecutiveWins}
+                showStrength={cfg.drawMode === 'BALANCED' && pelada.matches.length === 0}
                 style={isDesktop ? styles.teamCardHalf : styles.teamCardFull}
               />
             ))}

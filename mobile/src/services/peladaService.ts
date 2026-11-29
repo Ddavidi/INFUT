@@ -12,6 +12,7 @@ import {
   PeladaLifecycleStatus,
   PeladaVotingStatus,
   PeladaRanking,
+  MonthlyCash,
 } from '../types';
 
 export async function createPelada(data: CreatePeladaInput): Promise<Pelada> {
@@ -275,9 +276,20 @@ export async function adjustPeladaTeams(peladaId: string, input: AdjustTeamsActi
 }
 
 /** Ranking da edicao e da pelada no geral (todas as edicoes da serie) */
-export async function getPeladaRanking(peladaId: string): Promise<PeladaRanking> {
-  const response = await api.get(`/peladas/${peladaId}/ranking`);
+export async function getPeladaRanking(peladaId: string, season?: string): Promise<PeladaRanking> {
+  const response = await api.get(`/peladas/${peladaId}/ranking`, { params: season ? { season } : undefined });
   return response.data;
+}
+
+/** Caixa somando todas as edicoes do mes (organizador) */
+export async function getMonthlyCash(peladaId: string, month?: string): Promise<MonthlyCash> {
+  const response = await api.get(`/peladas/${peladaId}/finance`, { params: month ? { month } : undefined });
+  return response.data;
+}
+
+/** Nivel de 1 a 5 dado pelo organizador (null apaga e volta ao automatico) */
+export async function setPlayerSkillRating(peladaId: string, playerKey: string, rating: number | null): Promise<void> {
+  await api.put(`/peladas/${peladaId}/skill-ratings`, { playerKey, rating });
 }
 
 /** Desfaz a ultima partida encerrada (placar, rotacao e vitorias) */

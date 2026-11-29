@@ -63,7 +63,7 @@ export const updateGameConfigSchema = z.object({
   matchDurationMinutes: z.number().int().min(1).max(120).optional(),
   playersPerTeam: z.number().int().min(1).max(20).optional(),
   gameMode: z.enum(['FIXED_TEAMS', 'WINNER_STAYS_QUEUE']).optional(),
-  drawMode: z.enum(['POSITION', 'RANDOM', 'MANUAL']).optional(),
+  drawMode: z.enum(['POSITION', 'RANDOM', 'MANUAL', 'BALANCED']).optional(),
   fixedTeamsCount: z.number().int().min(2).max(8).optional(),
   teamNames: z.array(z.string().min(1).max(60)).min(2).max(8).optional(),
   maxConsecutiveWins: z.number().int().min(0).max(20).optional(),
@@ -103,7 +103,7 @@ export const drawTeamsSchema = z.object({
   balancedByPosition: z.boolean().optional(),
   teamNames: z.array(z.string().min(1).max(60)).min(2).max(10).optional(),
   gameMode: z.enum(['FIXED_TEAMS', 'WINNER_STAYS_QUEUE']).optional(),
-  drawMode: z.enum(['POSITION', 'RANDOM', 'MANUAL']).optional(),
+  drawMode: z.enum(['POSITION', 'RANDOM', 'MANUAL', 'BALANCED']).optional(),
   fixedTeamsCount: z.number().int().min(2).max(8).optional(),
   maxConsecutiveWins: z.number().int().min(0).max(20).optional(),
 });
@@ -131,6 +131,11 @@ export const teamPhotoSchema = z.object({
     .max(400_000)
     .regex(/^data:image\/(png|jpe?g|webp);base64,|^https?:\/\//i, 'Foto invalida')
     .nullable(),
+});
+
+export const skillRatingSchema = z.object({
+  playerKey: z.string().regex(/^(u|g):.{1,120}$/),
+  rating: z.number().int().min(1).max(5).nullable(),
 });
 
 export const updatePeladaStatusSchema = z.object({

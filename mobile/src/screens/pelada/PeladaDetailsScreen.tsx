@@ -43,6 +43,7 @@ import { copyPixKey, copyPixPayload } from '../../utils/clipboard';
 import { buildPeladaPix } from '../../utils/pixBrCode';
 import QRCode from 'react-native-qrcode-svg';
 import { PeladaRankingPanel } from '../../components/pelada/PeladaRankingPanel';
+import { MonthlyCashPanel } from '../../components/pelada/MonthlyCashPanel';
 import { Avatar } from '../../components/ui/Avatar';
 import { useAuth } from '../../hooks/useAuth';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -1276,6 +1277,13 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                     </TouchableOpacity>
                   )}
               </View>
+
+              <MonthlyCashPanel
+                peladaId={pelada.id}
+                peladaTitle={pelada.title}
+                pixKey={pelada.pixKey}
+                syncVersion={pelada.syncVersion}
+              />
 
               {/* Pix Card */}
               {pelada.pixKey ? (

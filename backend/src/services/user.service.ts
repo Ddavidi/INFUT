@@ -11,16 +11,26 @@ interface ParticipationSummary {
   assists: number;
   wins: number;
   attendanceStatus: string;
+  pelada?: { status: string } | null;
 }
 
-function buildAthleteMetrics(
+export function buildAthleteMetrics(
   participations: ParticipationSummary[],
   mvpVotes: number,
   goalkeeperVotes: number,
   organizedCount = 0
 ) {
-  const totalGames = participations.filter((p) => p.status === 'CONFIRMED').length;
-  const noShows = participations.filter((p) => p.attendanceStatus === 'NO_SHOW').length;
+  const totalGames = participations.filter(
+    (p) =>
+      p.status === 'CONFIRMED' &&
+      p.pelada?.status === 'FINISHED' &&
+      p.attendanceStatus !== 'NO_SHOW'
+  ).length;
+  const noShows = participations.filter(
+    (p) =>
+      p.attendanceStatus === 'NO_SHOW' &&
+      (!p.pelada || p.pelada.status === 'FINISHED')
+  ).length;
   const attendanceRate =
     totalGames + noShows > 0
       ? Math.round((totalGames / (totalGames + noShows)) * 100)
@@ -69,6 +79,11 @@ export class UserService {
             assists: true,
             wins: true,
             attendanceStatus: true,
+            pelada: {
+              select: {
+                status: true,
+              },
+            },
           },
         },
       },
@@ -125,6 +140,11 @@ export class UserService {
               assists: true,
               wins: true,
               attendanceStatus: true,
+              pelada: {
+                select: {
+                  status: true,
+                },
+              },
             },
           },
         },

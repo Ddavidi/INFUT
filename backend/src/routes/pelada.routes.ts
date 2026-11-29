@@ -17,6 +17,7 @@ import {
   setManualTeamsSchema,
   teamPhotoSchema,
   adjustTeamsSchema,
+  skillRatingSchema,
   updateCheckinSchema,
   updateGameConfigSchema,
   updatePaymentSchema,
@@ -72,5 +73,7 @@ router.put('/:id/team-photo', authMiddleware, validate(teamPhotoSchema), (req, r
 router.post('/:id/matches/undo', authMiddleware, (req, res, next) => peladaController.undoLastMatch(req, res, next));
 router.post('/:id/teams/adjust', authMiddleware, validate(adjustTeamsSchema), (req, res, next) => peladaController.adjustTeams(req, res, next));
 router.get('/:id/ranking', authMiddleware, (req, res, next) => peladaController.getRanking(req, res, next));
+router.get('/:id/finance', authMiddleware, (req, res, next) => peladaController.getMonthlyCash(req, res, next));
+router.put('/:id/skill-ratings', authMiddleware, validate(skillRatingSchema), (req, res, next) => peladaController.setSkillRating(req, res, next));
 
 export default router;

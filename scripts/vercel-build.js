@@ -94,6 +94,8 @@ if (fs.existsSync(indexHtmlPath)) {
       '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />',
       '<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet" />',
       '<link rel="manifest" href="/manifest.json" />',
+      '<link rel="icon" type="image/svg+xml" href="/favicon.svg" />',
+      '<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />',
       '<link rel="apple-touch-icon" href="/apple-touch-icon.png" />',
       '<meta name="apple-mobile-web-app-capable" content="yes" />',
       '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',

@@ -65,7 +65,7 @@ export type MemberType = 'MENSALISTA' | 'DIARISTA';
 export type AttendanceStatus = 'PENDING' | 'PRESENT' | 'INJURED' | 'NO_SHOW';
 export type PeladaLifecycleStatus = 'OPEN' | 'IN_PROGRESS' | 'FINISHED';
 export type PeladaGameMode = 'WINNER_STAYS_QUEUE' | 'FIXED_TEAMS';
-export type PeladaDrawMode = 'POSITION' | 'RANDOM' | 'MANUAL';
+export type PeladaDrawMode = 'POSITION' | 'RANDOM' | 'MANUAL' | 'BALANCED';
 export type PeladaVotingStatus = 'OPEN' | 'CLOSED';
 
 export interface PeladaGameConfig {
@@ -119,6 +119,11 @@ export interface PeladaPlayer {
   assists: number;
   /** gols contra */
   ownGoals?: number;
+  /** So para quem organiza: nivel do jogador (sorteio equilibrado) */
+  skillKey?: string;
+  skillRating?: number | null;
+  skillAuto?: number;
+  skillGames?: number;
   wins: number;
   votedMvpForId: string | null;
   votedGoalkeeperForId: string | null;
@@ -172,16 +177,76 @@ export interface PeladaRankingEntry {
   mvps: number;
 }
 
+export type SeasonAwardKind = 'TOP_SCORER' | 'TOP_ASSISTS' | 'MVP' | 'MOST_WINS' | 'IRON_MAN';
+
+export interface SeasonAward {
+  kind: SeasonAwardKind;
+  title: string;
+  value: number;
+  unit: string;
+  winners: { key: string; name: string; photoUrl: string | null; userId: string | null }[];
+}
+
+export interface SeasonInfo {
+  id: string;
+  label: string;
+  shortLabel: string;
+}
+
 export interface PeladaRanking {
   editionsCount: number;
   edition: PeladaRankingEntry[];
   series: PeladaRankingEntry[];
+  seasons?: SeasonInfo[];
+  season?: SeasonInfo & {
+    inProgress: boolean;
+    editionsCount: number;
+    entries: PeladaRankingEntry[];
+    awards: SeasonAward[];
+  };
+}
+
+export interface SeasonMedal {
+  seriesId: string;
+  peladaTitle: string;
+  seasonId: string;
+  seasonLabel: string;
+  inProgress: boolean;
+  kind: SeasonAwardKind;
+  title: string;
+  value: number;
+  unit: string;
+  shared: boolean;
+}
+
+export interface MonthlyCashDebtor {
+  key: string;
+  name: string;
+  photoUrl: string | null;
+  amount: number;
+  waiting: number;
+  items: { editionId: string; dateTime: string; amount: number; status: PaymentStatus; monthly: boolean }[];
+}
+
+export interface MonthlyCash {
+  month: string;
+  label: string;
+  months: { key: string; label: string }[];
+  totals: { received: number; waiting: number; pending: number; expected: number; paidPct: number };
+  editions: { id: string; dateTime: string; status: string; players: number; received: number; open: number }[];
+  monthly: {
+    members: { key: string; name: string; photoUrl: string | null; amount: number; status: PaymentStatus }[];
+    paidCount: number;
+  };
+  debtors: MonthlyCashDebtor[];
 }
 
 export interface DrawnTeam {
   name: string;
   players: DrawnTeamPlayer[];
   consecutiveWins?: number;
+  /** Soma do nivel dos jogadores de linha (sorteio equilibrado) */
+  strength?: number;
 }
 
 export interface MatchRecord {

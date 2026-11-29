@@ -3,6 +3,21 @@ import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { notificationService } from './notification.service';
 import {
+  balanceBySkill,
+  buildMonthlyCash,
+  buildSeasonAwards,
+  CashEdition,
+  combinedSkill,
+  monthKeyOf,
+  parseMonthKey,
+  Season,
+  seasonFromId,
+  seasonOf,
+  SkillHistory,
+  skillFromHistory,
+  StatLine,
+} from './insights';
+import {
   AddGuestInput,
   BatchCheckinInput,
   CreatePeladaInput,
@@ -24,7 +39,7 @@ import {
 import { assignImprovisedGoalkeepers, buildRotationRecord, rotateWinnerAtLimit, shuffleArray } from './rotation';
 
 export type PeladaGameMode = 'WINNER_STAYS_QUEUE' | 'FIXED_TEAMS';
-export type PeladaDrawMode = 'POSITION' | 'RANDOM' | 'MANUAL';
+export type PeladaDrawMode = 'POSITION' | 'RANDOM' | 'MANUAL' | 'BALANCED';
 export type PeladaVotingStatus = 'OPEN' | 'CLOSED';
 
 export interface PeladaGameConfig {
@@ -94,6 +109,8 @@ export interface DrawnTeam {
   name: string;
   players: DrawnTeamPlayer[];
   consecutiveWins?: number;
+  /** Soma do nivel dos jogadores de linha no sorteio equilibrado */
+  strength?: number;
 }
 
 export interface StoredTeamsEnvelope {
@@ -440,7 +457,8 @@ export class PeladaService {
         drawMode:
           parsedConfig.drawMode === 'POSITION' ||
           parsedConfig.drawMode === 'RANDOM' ||
-          parsedConfig.drawMode === 'MANUAL'
+          parsedConfig.drawMode === 'MANUAL' ||
+          parsedConfig.drawMode === 'BALANCED'
             ? parsedConfig.drawMode
             : defaultConfig.drawMode,
         fixedTeamsCount:
@@ -658,6 +676,207 @@ export class PeladaService {
       throw this.createHttpError('Permissao restrita ao organizador ou co-organizadores', 403);
     }
     return pelada;
+  }
+
+  // ---------- nivel, temporadas e caixa ----------
+  private playerKey(p: any): string {
+    return p.userId ? `u:${p.userId}` : `g:${normalizeText(p.guestName || 'convidado')}`;
+  }
+
+  /** Historico de cada jogador nas edicoes ja jogadas da serie (base do nivel automatico). */
+  private buildSkillHistory(editions: any[], excludeEditionId?: string): Map<string, SkillHistory> {
+    const map = new Map<string, SkillHistory>();
+    for (const e of editions) {
+      if (e.id === excludeEditionId || e.status === 'OPEN') continue;
+      const confirmed = (e.players || []).filter((p: any) => p.status === 'CONFIRMED');
+      const votes = this.buildVoteRanking(confirmed, 'votedMvpForId');
+      const mvpId = e.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      for (const p of confirmed) {
+        if (p.attendanceStatus === 'NO_SHOW') continue;
+        const key = this.playerKey(p);
+        const h = map.get(key) || { games: 0, goals: 0, assists: 0, wins: 0, mvps: 0 };
+        h.games += 1;
+        h.goals += p.goals || 0;
+        h.assists += p.assists || 0;
+        h.wins += p.wins || 0;
+        if (mvpId && mvpId === p.id) h.mvps += 1;
+        map.set(key, h);
+      }
+    }
+    return map;
+  }
+
+  private async loadSkillRatings(seriesId: string): Promise<Map<string, number>> {
+    const rows = await prisma.skillRating.findMany({ where: { seriesId } });
+    return new Map(rows.map((r) => [r.playerKey, r.rating]));
+  }
+
+  /** Gols, assistencias, vitorias, jogos e MVPs somados num conjunto de edicoes. */
+  private buildStatLines(editions: any[]): StatLine[] {
+    const map = new Map<string, StatLine>();
+    for (const edition of editions) {
+      const played = edition.status !== 'OPEN';
+      const confirmed = (edition.players || []).filter((p: any) => p.status === 'CONFIRMED');
+      const votes = this.buildVoteRanking(confirmed, 'votedMvpForId');
+      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      for (const p of confirmed) {
+        const key = this.playerKey(p);
+        const line = map.get(key) || {
+          key,
+          name: p.user?.name || p.guestName || 'Convidado',
+          photoUrl: p.user?.photoUrl || null,
+          userId: p.userId || null,
+          games: 0,
+          goals: 0,
+          assists: 0,
+          ownGoals: 0,
+          wins: 0,
+          mvps: 0,
+        };
+        if (played) line.games += 1;
+        line.goals += p.goals || 0;
+        line.assists += p.assists || 0;
+        line.ownGoals += p.ownGoals || 0;
+        line.wins += p.wins || 0;
+        if (mvpWinnerId && mvpWinnerId === p.id) line.mvps += 1;
+        map.set(key, line);
+      }
+    }
+    return Array.from(map.values())
+      .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0)
+      .sort(
+        (a, b) =>
+          b.goals - a.goals || b.assists - a.assists || b.mvps - a.mvps || b.wins - a.wins || a.name.localeCompare(b.name)
+      );
+  }
+
+  /** Nivel manual (1-5) de um jogador, valido para todas as edicoes da pelada. null apaga. */
+  async setSkillRating(peladaId: string, actorUserId: string, playerKey: string, rating: number | null) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const seriesId = pelada.seriesId || pelada.id;
+    if (rating === null) {
+      await prisma.skillRating.deleteMany({ where: { seriesId, playerKey } });
+    } else {
+      await prisma.skillRating.upsert({
+        where: { seriesId_playerKey: { seriesId, playerKey } },
+        create: { seriesId, playerKey, rating },
+        update: { rating },
+      });
+    }
+    return { ok: true, playerKey, rating };
+  }
+
+  /** Caixa somando todas as edicoes do mes (so organizador e coorganizadores). */
+  async getMonthlyCash(peladaId: string, actorUserId: string, monthKey?: string) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const seriesId = pelada.seriesId || pelada.id;
+    const month = parseMonthKey(monthKey, pelada.dateTime);
+    const all = await prisma.pelada.findMany({
+      where: { OR: [{ id: seriesId }, { seriesId }] },
+      select: {
+        id: true,
+        dateTime: true,
+        status: true,
+        organizerId: true,
+        price: true,
+        priceGoalkeeper: true,
+        priceMonthly: true,
+        goalkeepersExempt: true,
+        players: {
+          where: { status: 'CONFIRMED' },
+          include: { user: { select: { name: true, photoUrl: true } } },
+        },
+      },
+      orderBy: { dateTime: 'asc' },
+    });
+    const months = Array.from(new Set([month.key, ...all.map((e) => monthKeyOf(e.dateTime))]))
+      .sort()
+      .reverse()
+      .map((key) => ({ key, label: parseMonthKey(key).label }));
+    const editions: CashEdition[] = all
+      .filter((e) => e.dateTime >= month.start && e.dateTime < month.end)
+      .map((e) => ({
+        id: e.id,
+        dateTime: e.dateTime,
+        status: e.status,
+        records: e.players.map((p: any) => ({
+          key: this.playerKey(p),
+          name: p.user?.name || p.guestName || 'Convidado',
+          photoUrl: p.user?.photoUrl || null,
+          isOrganizer: p.userId === e.organizerId,
+          isMonthly: p.memberType === 'MENSALISTA' && !p.isGoalkeeper,
+          amount: getPlayerUnitPrice(e as any, p),
+          status: (p.paymentStatus || 'PENDING') as any,
+        })),
+      }));
+    const cash = buildMonthlyCash(editions);
+    return {
+      month: month.key,
+      label: month.label,
+      months,
+      ...cash,
+      editions: cash.editions.map((e) => ({ ...e, dateTime: e.dateTime.toISOString() })),
+      debtors: cash.debtors.map((d) => ({
+        ...d,
+        items: d.items.map((i) => ({ ...i, dateTime: i.dateTime.toISOString() })),
+      })),
+    };
+  }
+
+  /** Medalhas de temporada do usuario em todas as peladas que ele joga. */
+  async getMyMedals(userId: string) {
+    const memberships = await prisma.peladaPlayer.findMany({
+      where: { userId },
+      select: { pelada: { select: { id: true, seriesId: true } } },
+    });
+    const seriesIds = Array.from(new Set(memberships.map((m) => m.pelada.seriesId || m.pelada.id)));
+    const medals: any[] = [];
+    const now = Date.now();
+    for (const seriesId of seriesIds) {
+      const editions = await prisma.pelada.findMany({
+        where: { OR: [{ id: seriesId }, { seriesId }] },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          dateTime: true,
+          players: {
+            where: { status: 'CONFIRMED' },
+            include: { user: { select: { id: true, name: true, photoUrl: true } } },
+          },
+        },
+        orderBy: { dateTime: 'desc' },
+      });
+      if (editions.length === 0) continue;
+      const title = editions[0].title;
+      const bySeason = new Map<string, { season: Season; editions: any[] }>();
+      for (const e of editions) {
+        const season = seasonOf(e.dateTime);
+        const group = bySeason.get(season.id) || { season, editions: [] };
+        group.editions.push(e);
+        bySeason.set(season.id, group);
+      }
+      for (const { season, editions: list } of bySeason.values()) {
+        const played = list.filter((e) => e.status !== 'OPEN').length;
+        if (played < 2) continue;
+        for (const award of buildSeasonAwards(this.buildStatLines(list))) {
+          if (!award.winners.some((w) => w.userId === userId)) continue;
+          medals.push({
+            seriesId,
+            peladaTitle: title,
+            seasonId: season.id,
+            seasonLabel: season.shortLabel,
+            inProgress: season.end.getTime() > now,
+            kind: award.kind,
+            title: award.title,
+            value: award.value,
+            unit: award.unit,
+            shared: award.winners.length > 1,
+          });
+        }
+      }
+    }
+    return medals.sort((a, b) => b.seasonId.localeCompare(a.seasonId) || a.peladaTitle.localeCompare(b.peladaTitle));
   }
 
   // ---------- notificacoes ----------
@@ -960,7 +1179,19 @@ export class PeladaService {
         };
       });
 
-    const formatted = this.formatPelada(pelada, currentUserId);
+    const formatted: any = this.formatPelada(pelada, currentUserId);
+    if (formatted.myRole === 'ORGANIZER' || formatted.myRole === 'CO_ORGANIZER') {
+      const ratings = await this.loadSkillRatings(seriesId);
+      const history = this.buildSkillHistory(seriesEditions, pelada.id);
+      for (const p of formatted.players || []) {
+        const key = this.playerKey(p);
+        const h = history.get(key);
+        p.skillKey = key;
+        p.skillRating = ratings.get(key) ?? null;
+        p.skillAuto = Math.round(skillFromHistory(h) * 10) / 10;
+        p.skillGames = h?.games || 0;
+      }
+    }
     return {
       ...formatted,
       seriesId,
@@ -2370,6 +2601,20 @@ export class PeladaService {
     }
 
     const formattedPlayers = presentPlayers.map((p) => this.toDrawnPlayer(p));
+    const skillById = new Map<string, number>();
+    if (nextConfig.drawMode === 'BALANCED') {
+      const seriesId = pelada.seriesId || pelada.id;
+      const seriesEditions = await prisma.pelada.findMany({
+        where: { OR: [{ id: seriesId }, { seriesId }] },
+        select: { id: true, status: true, players: true },
+      });
+      const history = this.buildSkillHistory(seriesEditions, peladaId);
+      const ratings = await this.loadSkillRatings(seriesId);
+      for (const p of presentPlayers) {
+        const key = this.playerKey(p);
+        skillById.set(p.id, combinedSkill(ratings.get(key), history.get(key)));
+      }
+    }
     const goalkeepers = shuffleArray(formattedPlayers.filter((p) => p.isGoalkeeper));
     const fieldPlayers = formattedPlayers.filter((p) => !p.isGoalkeeper);
 
@@ -2410,7 +2655,18 @@ export class PeladaService {
     const activeField = orderedField.slice(0, maxFieldSlots);
     const excessField = orderedField.slice(maxFieldSlots);
 
-    if (nextConfig.drawMode === 'POSITION') {
+    if (nextConfig.drawMode === 'BALANCED') {
+      const { teams: groups, totals } = balanceBySkill(
+        activeField,
+        (pl) => skillById.get(pl.id) ?? 3,
+        numTeams,
+        perTeam
+      );
+      groups.forEach((group, idx) => {
+        teams[idx].players.push(...group);
+        teams[idx].strength = totals[idx];
+      });
+    } else if (nextConfig.drawMode === 'POSITION') {
       activeField.forEach((player, idx) => {
         const cycle = Math.floor(idx / numTeams);
         const posInCycle = idx % numTeams;
@@ -2562,7 +2818,7 @@ export class PeladaService {
    * Ranking da pelada no geral (todas as edicoes da serie) e da edicao pedida.
    * Agrupa por usuario (ou por nome, para convidados).
    */
-  async getRanking(peladaId: string, currentUserId: string) {
+  async getRanking(peladaId: string, currentUserId: string, seasonId?: string) {
     const pelada = await prisma.pelada.findUnique({
       where: { id: peladaId },
       select: { id: true, seriesId: true },
@@ -2575,6 +2831,7 @@ export class PeladaService {
       select: {
         id: true,
         status: true,
+        dateTime: true,
         players: {
           where: { status: 'CONFIRMED' },
           include: { user: { select: { id: true, name: true, photoUrl: true } } },
@@ -2654,10 +2911,33 @@ export class PeladaService {
       if (edition.id === peladaId) editionEntries = sortEntries(Array.from(editionMap.values()));
     }
 
+    const seasonsMap = new Map<string, Season>();
+    for (const e of editions) {
+      const s = seasonOf(e.dateTime);
+      seasonsMap.set(s.id, s);
+    }
+    const thisEdition = editions.find((e) => e.id === peladaId);
+    const selected = seasonFromId(seasonId) || seasonOf(thisEdition?.dateTime || new Date());
+    seasonsMap.set(selected.id, selected);
+    const seasonEditions = editions.filter((e) => e.dateTime >= selected.start && e.dateTime < selected.end);
+    const seasonLines = this.buildStatLines(seasonEditions);
+
     return {
       editionsCount: finishedCount,
       edition: editionEntries,
       series: sortEntries(Array.from(series.values())),
+      seasons: Array.from(seasonsMap.values())
+        .sort((a, b) => b.id.localeCompare(a.id))
+        .map((s) => ({ id: s.id, label: s.label, shortLabel: s.shortLabel })),
+      season: {
+        id: selected.id,
+        label: selected.label,
+        shortLabel: selected.shortLabel,
+        inProgress: selected.end.getTime() > Date.now(),
+        editionsCount: seasonEditions.filter((e) => e.status === 'FINISHED').length,
+        entries: seasonLines,
+        awards: buildSeasonAwards(seasonLines),
+      },
     };
   }
 

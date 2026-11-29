@@ -123,3 +123,15 @@ model PushSubscription {
   @@index([userId])
   @@map("push_subscriptions")
 }
+
+// Nivel do jogador (1 a 5) dado pelo organizador, valido para todas as edicoes da pelada
+model SkillRating {
+  id        String   @id @default(uuid())
+  seriesId  String   @map("series_id")
+  playerKey String   @map("player_key")
+  rating    Int
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([seriesId, playerKey])
+  @@map("skill_ratings")
+}

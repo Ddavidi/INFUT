@@ -532,6 +532,7 @@ export function PeladaConfigModal({
                   <View style={styles.pillsRow}>
                     {(
                       [
+                        { key: 'BALANCED', label: 'Equilibrado' },
                         { key: 'POSITION', label: 'Por Posição' },
                         { key: 'RANDOM', label: 'Aleatório' },
                         { key: 'MANUAL', label: 'Manual' },
@@ -551,6 +552,11 @@ export function PeladaConfigModal({
                       );
                     })}
                   </View>
+                  {drawMode === 'BALANCED' ? (
+                    <Text style={styles.blockSubtitle}>
+                      Monta times com nível parecido usando gols, assistências, vitórias e MVPs nesta pelada. Dê estrelas aos jogadores em Membros para ajustar.
+                    </Text>
+                  ) : null}
                 </View>
 
                 {/* Team Names */}

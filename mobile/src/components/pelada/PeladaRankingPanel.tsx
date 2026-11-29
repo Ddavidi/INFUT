@@ -1,13 +1,55 @@
-// Ranking da pelada: desta edicao (o dia) e geral (todas as edicoes da pelada)
+// Ranking da pelada: desta edicao (o dia), da temporada (semestre, com premios) e geral (todas as edicoes)
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Pressable } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Pressable, ScrollView } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Avatar } from '../ui/Avatar';
 import { getPeladaRanking } from '../../services/peladaService';
-import { Pelada, PeladaRanking, PeladaRankingEntry } from '../../types';
+import { Pelada, PeladaRanking, PeladaRankingEntry, SeasonAward, SeasonAwardKind } from '../../types';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 
-type Scope = 'edition' | 'series';
+type Scope = 'edition' | 'season' | 'series';
+
+export const AWARD_ICONS: Record<SeasonAwardKind, { icon: any; lib: 'ion' | 'mci' }> = {
+  TOP_SCORER: { icon: 'football', lib: 'ion' },
+  TOP_ASSISTS: { icon: 'shoe-cleat', lib: 'mci' },
+  MVP: { icon: 'trophy', lib: 'ion' },
+  MOST_WINS: { icon: 'medal', lib: 'ion' },
+  IRON_MAN: { icon: 'shield-checkmark', lib: 'ion' },
+};
+
+function AwardCard({ award }: { award: SeasonAward }) {
+  const def = AWARD_ICONS[award.kind];
+  const names = award.winners.map((w) => w.name.split(' ')[0]).join(' e ');
+  return (
+    <View style={styles.award}>
+      <View style={styles.awardTop}>
+        {def.lib === 'mci' ? (
+          <MaterialCommunityIcons name={def.icon} size={14} color={colors.gold} />
+        ) : (
+          <Ionicons name={def.icon} size={14} color={colors.gold} />
+        )}
+        <Text style={styles.awardTitle} numberOfLines={1}>
+          {award.kind === 'MVP' ? 'MVP' : award.title}
+        </Text>
+      </View>
+      <View style={styles.awardWho}>
+        <Avatar
+          name={award.winners[0].name}
+          photoUrl={award.winners[0].photoUrl}
+          size={28}
+          borderColor={colors.gold}
+          borderWidth={1}
+        />
+        <Text style={styles.awardName} numberOfLines={2}>
+          {names}
+        </Text>
+      </View>
+      <Text style={styles.awardValue}>
+        {award.value} {award.unit}
+      </Text>
+    </View>
+  );
+}
 
 interface Props {
   pelada: Pelada;
@@ -15,13 +57,14 @@ interface Props {
 }
 
 export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
-  const [scope, setScope] = useState<Scope>(pelada.status === 'OPEN' ? 'series' : 'edition');
+  const [scope, setScope] = useState<Scope>(pelada.status === 'OPEN' ? 'season' : 'edition');
+  const [seasonId, setSeasonId] = useState<string | undefined>(undefined);
   const [data, setData] = useState<PeladaRanking | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    getPeladaRanking(pelada.id)
+    getPeladaRanking(pelada.id, seasonId)
       .then((r) => {
         if (active) {
           setData(r);
@@ -34,9 +77,17 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
     return () => {
       active = false;
     };
-  }, [pelada.id, pelada.syncVersion]);
+  }, [pelada.id, pelada.syncVersion, seasonId]);
 
-  const list: PeladaRankingEntry[] = data ? (scope === 'edition' ? data.edition : data.series) : [];
+  const season = data?.season;
+  const list: PeladaRankingEntry[] = data
+    ? scope === 'edition'
+      ? data.edition
+      : scope === 'season'
+        ? season?.entries || []
+        : data.series
+    : [];
+  const showGames = scope !== 'edition';
   const hasGames = list.some((e) => e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0 || e.mvps > 0);
 
   return (
@@ -46,7 +97,8 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
         <View style={styles.segment} accessibilityRole="tablist">
           {(
             [
-              { key: 'edition', label: 'Esta edição' },
+              { key: 'edition', label: 'Hoje' },
+              { key: 'season', label: 'Temporada' },
               { key: 'series', label: 'Geral' },
             ] as { key: Scope; label: string }[]
           ).map((opt) => {
@@ -67,9 +119,41 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
       </View>
       <Text style={styles.subtitle}>
         {scope === 'edition'
-          ? 'Gols, assistências e vitórias de hoje.'
-          : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} encerradas)` : ''}.`}
+          ? 'Gols, assistências e vitórias desta edição.'
+          : scope === 'season'
+            ? season
+              ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'edição encerrada' : 'edições encerradas'}.`
+              : 'Temporada por semestre.'
+            : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} encerradas)` : ''}.`}
       </Text>
+
+      {scope === 'season' && data?.seasons && data.seasons.length > 1 ? (
+        <View style={styles.seasonRow}>
+          {data.seasons.map((s) => {
+            const selected = season?.id === s.id;
+            return (
+              <Pressable
+                key={s.id}
+                onPress={() => setSeasonId(s.id)}
+                style={[styles.seasonChip, selected && styles.seasonChipActive]}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                accessibilityLabel={s.label}
+              >
+                <Text style={[styles.seasonChipText, selected && styles.seasonChipTextActive]}>{s.shortLabel}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {scope === 'season' && season && season.awards.length > 0 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.awardsRow}>
+          {season.awards.map((a) => (
+            <AwardCard key={a.kind} award={a} />
+          ))}
+        </ScrollView>
+      ) : null}
 
       {!data && !error ? (
         <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.lg }} />
@@ -79,7 +163,9 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
         <Text style={styles.empty}>
           {scope === 'edition'
             ? 'Ainda não tem gols nem vitórias nesta edição.'
-            : 'O ranking aparece depois da primeira pelada jogada.'}
+            : scope === 'season'
+              ? 'Nenhuma pelada jogada nesta temporada ainda.'
+              : 'O ranking aparece depois da primeira pelada jogada.'}
         </Text>
       ) : (
         <View style={styles.list}>
@@ -89,7 +175,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <Text style={styles.legendCol}>A</Text>
             <Text style={styles.legendCol}>GC</Text>
             <Text style={styles.legendCol}>V</Text>
-            {scope === 'series' ? <Text style={styles.legendCol}>J</Text> : null}
+            {showGames ? <Text style={styles.legendCol}>J</Text> : null}
           </View>
           {list.map((e, i) => {
             const isMe = Boolean(currentUserId && e.userId === currentUserId);
@@ -121,7 +207,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                 <Text style={styles.statCol}>{e.assists}</Text>
                 <Text style={[styles.statCol, e.ownGoals > 0 && { color: colors.error }]}>{e.ownGoals}</Text>
                 <Text style={styles.statCol}>{e.wins}</Text>
-                {scope === 'series' ? <Text style={styles.statCol}>{e.games}</Text> : null}
+                {showGames ? <Text style={styles.statCol}>{e.games}</Text> : null}
               </View>
             );
           })}
@@ -129,7 +215,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <Ionicons name="football" size={11} color={colors.textMuted} />
             <Text style={styles.footText}>G gols</Text>
             <MaterialCommunityIcons name="shoe-cleat" size={11} color={colors.textMuted} />
-            <Text style={styles.footText}>A assistências · GC gols contra · V vitórias{scope === 'series' ? ' · J jogos' : ''}</Text>
+            <Text style={styles.footText}>A assistências · GC gols contra · V vitórias{showGames ? ' · J jogos' : ''}</Text>
           </View>
         </View>
       )}
@@ -187,6 +273,33 @@ const styles = themed(() =>
       fontVariant: ['tabular-nums'],
     },
     statStrong: { color: colors.textPrimary },
+    seasonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    seasonChip: {
+      minHeight: 30,
+      paddingHorizontal: 10,
+      borderRadius: borderRadius.full,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      justifyContent: 'center',
+    },
+    seasonChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    seasonChipText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+    seasonChipTextActive: { color: colors.primary },
+    awardsRow: { gap: spacing.sm, paddingVertical: 2 },
+    award: {
+      width: 136,
+      padding: spacing.sm + 2,
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.goldSoft,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 6,
+    },
+    awardTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    awardTitle: { flex: 1, color: colors.gold, fontSize: 11, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.3 },
+    awardWho: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    awardName: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
+    awardValue: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
     footRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xs, flexWrap: 'wrap' },
     footText: { color: colors.textMuted, fontSize: 11, marginRight: 6 },
   })

@@ -390,8 +390,30 @@ export class PeladaController {
 
   async getRanking(req: Request, res: Response, next: NextFunction) {
     try {
-      const ranking = await peladaService.getRanking(String(req.params.id), req.user!.userId);
+      const season = typeof req.query.season === 'string' ? req.query.season : undefined;
+      const ranking = await peladaService.getRanking(String(req.params.id), req.user!.userId, season);
       res.status(200).json(ranking);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getMonthlyCash(req: Request, res: Response, next: NextFunction) {
+    try {
+      const month = typeof req.query.month === 'string' ? req.query.month : undefined;
+      res.status(200).json(await peladaService.getMonthlyCash(String(req.params.id), req.user!.userId, month));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async setSkillRating(req: Request, res: Response, next: NextFunction) {
+    try {
+      res
+        .status(200)
+        .json(
+          await peladaService.setSkillRating(String(req.params.id), req.user!.userId, req.body.playerKey, req.body.rating)
+        );
     } catch (error) {
       next(error);
     }

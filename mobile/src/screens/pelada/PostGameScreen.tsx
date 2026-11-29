@@ -1,5 +1,5 @@
 // Post-Game Screen — 2-Step MVP Voting (Pop-up Modal), Compact Stats & Weekly Cycle
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -33,6 +33,9 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Avatar } from '../../components/ui/Avatar';
 import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { SummaryCardModal } from '../../components/pelada/SummaryCardModal';
+import { buildDaySummary } from '../../utils/daySummary';
+import { canMakeSummaryImage } from '../../utils/summaryCard';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PostGame'>;
 
@@ -46,6 +49,14 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const closeCard = useCallback(() => setCardOpen(false), []);
+  // so recalcula ao abrir o card, para a previa nao piscar a cada sincronizacao
+  const daySummary = useMemo(
+    () => (cardOpen && pelada ? buildDaySummary(pelada) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cardOpen]
+  );
 
   // Pop-ups & Collapsibles to keep vertical screen compact
   const [showVoteModal, setShowVoteModal] = useState(false);
@@ -488,6 +499,17 @@ export function PostGameScreen({ navigation, route }: Props) {
           </>
         ) : null}
 
+        {canMakeSummaryImage() ? (
+          <TouchableOpacity
+            style={[styles.pgShareBtn, styles.pgCardBtn]}
+            onPress={() => setCardOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Gerar o card do dia em imagem"
+          >
+            <Ionicons name="image-outline" size={18} color={colors.textInverse} />
+            <Text style={[styles.pgSecondaryText, { color: colors.textInverse }]}>Card do dia (imagem)</Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           style={styles.pgShareBtn}
           onPress={handleSharePostGameWhatsApp}
@@ -495,8 +517,14 @@ export function PostGameScreen({ navigation, route }: Props) {
           accessibilityLabel="Mandar a resenha no WhatsApp"
         >
           <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
-          <Text style={styles.pgSecondaryText}>Mandar a resenha no grupo</Text>
+          <Text style={styles.pgSecondaryText}>Mandar a resenha em texto</Text>
         </TouchableOpacity>
+        <SummaryCardModal
+          visible={cardOpen}
+          summary={daySummary}
+          shareText={`Resumo da ${pelada.title} no INFUT`}
+          onClose={closeCard}
+        />
       </View>
     </>
   );
@@ -853,6 +881,7 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: 'center',
   },
   pgSecondaryText: { color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '700' },
+  pgCardBtn: { backgroundColor: colors.primary, borderColor: colors.primary },
   pgOrgRow: { flexDirection: 'row', gap: spacing.sm },
   pgMvpTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   pgCrown: {

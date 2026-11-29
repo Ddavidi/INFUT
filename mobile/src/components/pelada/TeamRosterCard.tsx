@@ -13,6 +13,8 @@ interface Props {
   photo?: string;
   photoById: Record<string, string | null | undefined>;
   maxConsecutiveWins?: number;
+  /** Mostra o nivel do time (sorteio equilibrado), so antes da primeira partida */
+  showStrength?: boolean;
   style?: object;
 }
 
@@ -22,7 +24,7 @@ function roleLabel(p: DrawnTeamPlayer) {
   return p.position || '';
 }
 
-export function TeamRosterCard({ team, color, photo, photoById, maxConsecutiveWins, style }: Props) {
+export function TeamRosterCard({ team, color, photo, photoById, maxConsecutiveWins, showStrength, style }: Props) {
   const ordered = [
     ...team.players.filter((p) => p.isGoalkeeper || p.improvisedGoalkeeper),
     ...team.players.filter((p) => !p.isGoalkeeper && !p.improvisedGoalkeeper),
@@ -42,6 +44,11 @@ export function TeamRosterCard({ team, color, photo, photoById, maxConsecutiveWi
             <Text style={[styles.streakText, { color: atLimit ? colors.warning : colors.gold }]}>
               {wins} {wins === 1 ? 'vitória' : 'vitórias'}
             </Text>
+          </View>
+        ) : null}
+        {showStrength && typeof team.strength === 'number' ? (
+          <View style={styles.strength} accessibilityLabel={`Nível do time ${team.strength.toFixed(1)}`}>
+            <Text style={styles.strengthText}>nível {team.strength.toFixed(1)}</Text>
           </View>
         ) : null}
         <Text style={styles.count}>{team.players.length}</Text>
@@ -97,6 +104,8 @@ const styles = themed(() =>
     teamName: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '700' },
     streak: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: borderRadius.full },
     streakText: { fontSize: 11, fontWeight: '700' },
+    strength: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.surfaceLight },
+    strengthText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
     count: { color: colors.textMuted, fontSize: fonts.sizes.xs, fontWeight: '700' },
     list: { padding: spacing.sm, gap: 6 },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 34 },

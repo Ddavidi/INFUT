@@ -23,6 +23,7 @@ import { PalettePicker } from '../../components/profile/PalettePicker';
 import { PushSettingsCard } from '../../components/PushSettingsCard';
 import { PlayerCard } from '../../components/profile/PlayerCard';
 import { Achievements } from '../../components/profile/Achievements';
+import { SeasonMedals } from '../../components/profile/SeasonMedals';
 import {
   EMPTY_PROFILE_EXTRAS,
   ProfileExtrasFields,
@@ -186,6 +187,7 @@ export function EditProfileScreen() {
         stats={stats}
       />
       <Achievements stats={stats} />
+      <SeasonMedals />
     </>
   );
 

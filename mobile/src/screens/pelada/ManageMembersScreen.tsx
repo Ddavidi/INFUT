@@ -27,6 +27,7 @@ import { useResponsive } from '../../hooks/useResponsive';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '../../components/ui/Avatar';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
+import { SkillStars } from '../../components/pelada/SkillStars';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'ManageMembers'>;
 
@@ -185,6 +186,17 @@ export function ManageMembersScreen({ navigation, route }: Props) {
             </Text>
           </View>
         </View>
+
+        {player.skillKey && !player.isGoalkeeper ? (
+          <SkillStars
+            peladaId={pelada!.id}
+            playerKey={player.skillKey}
+            playerName={player.displayName}
+            rating={player.skillRating}
+            auto={player.skillAuto}
+            games={player.skillGames}
+          />
+        ) : null}
 
         <View style={styles.actionsWrap}>
           {player.userId ? (
