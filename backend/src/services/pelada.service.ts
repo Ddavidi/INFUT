@@ -2546,6 +2546,10 @@ export class PeladaService {
       throw this.createHttpError('Jogador alvo nao encontrado entre os confirmados', 404);
     }
 
+    if (target.id === voter.id) {
+      throw this.createHttpError(`Não vale votar em você mesmo para ${awardLabel}.`, 400);
+    }
+
     await prisma.peladaPlayer.update({
       where: { id: voter.id },
       data: {
@@ -2601,12 +2605,18 @@ export class PeladaService {
     const lineIds = Array.from(new Set(input.lineIds));
     if (lineIds.length !== input.lineIds.length) throw this.createHttpError('Jogador repetido na seleção.', 400);
     if (lineIds.includes(input.goalkeeperId)) throw this.createHttpError('O goleiro não pode estar também na linha.', 400);
+    if (input.goalkeeperId === voter.id || lineIds.includes(voter.id)) {
+      throw this.createHttpError('Não vale se escalar na própria seleção.', 400);
+    }
 
     const confirmed = await prisma.peladaPlayer.findMany({
       where: { peladaId, status: 'CONFIRMED' },
       select: { id: true, attendanceStatus: true },
     });
-    const valid = new Set(confirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW').map((p) => p.id));
+    // quem vota nao entra na propria selecao
+    const valid = new Set(
+      confirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW' && p.id !== voter.id).map((p) => p.id)
+    );
     const maxLine = Math.min(size, Math.max(0, valid.size - 1));
     if (lineIds.length < 1 || lineIds.length > size) {
       throw this.createHttpError(`Escolha de 1 a ${size} jogadores de linha.`, 400);

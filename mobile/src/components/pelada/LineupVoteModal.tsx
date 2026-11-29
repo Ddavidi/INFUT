@@ -97,7 +97,7 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
           <View style={styles.headRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.title}>Sua seleção da pelada</Text>
-              <Text style={styles.sub}>Os melhores de hoje: 1 goleiro e {size} na linha.</Text>
+              <Text style={styles.sub}>Os melhores de hoje: 1 goleiro e {size} na linha. Você não entra na sua própria seleção.</Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.close} accessibilityRole="button" accessibilityLabel="Fechar">
               <Ionicons name="close" size={22} color={colors.textPrimary} />

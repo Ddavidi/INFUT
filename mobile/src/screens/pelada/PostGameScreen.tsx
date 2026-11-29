@@ -303,7 +303,8 @@ export function PostGameScreen({ navigation, route }: Props) {
   const voteProgressPct =
     eligibleCount > 0 ? Math.min(100, Math.round((votesCast / eligibleCount) * 100)) : 0;
 
-  const filteredVoteCandidates = eligibleForVoting.filter((p) => {
+  // ninguem vota em si mesmo
+  const filteredVoteCandidates = eligibleForVoting.filter((p) => p.id !== pelada.myPlayer?.id).filter((p) => {
     const q = voteSearch.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -329,7 +330,9 @@ export function PostGameScreen({ navigation, route }: Props) {
   const canVoteLineup = Boolean(
     pelada.myPlayer && pelada.myStatus === 'CONFIRMED' && pelada.myPlayer.attendanceStatus !== 'NO_SHOW'
   );
-  const lineupCandidates = allConfirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW');
+  const lineupCandidates = allConfirmed.filter(
+    (p) => p.attendanceStatus !== 'NO_SHOW' && p.id !== pelada.myPlayer?.id
+  );
   const slotOf = (id: string | null | undefined) => {
     const p = id ? allConfirmed.find((x) => x.id === id) : null;
     return p ? { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null } : null;
