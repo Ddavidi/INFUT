@@ -29,13 +29,20 @@ import {
   updatePeladaStatus,
   updatePlayerCheckin,
   updatePlayerStats,
+  adjustPeladaTeams,
+  AdjustTeamsAction,
 } from '../../services/peladaService';
 import { AttendanceStatus, LiveGoalEvent, Pelada, PeladaPlayer } from '../../types';
 import { MatchPitch } from '../../components/pelada/MatchPitch';
 import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { Avatar } from '../../components/ui/Avatar';
+import { TeamBadge } from '../../components/pelada/TeamBadge';
+import { TeamRosterCard } from '../../components/pelada/TeamRosterCard';
+import { RotationCard } from '../../components/pelada/RotationCard';
+import { AdjustTeamsModal } from '../../components/pelada/AdjustTeamsModal';
+import { StatsSheetModal } from '../../components/pelada/StatsSheetModal';
+import { getTeamColor, textOnColor, needsOutline, withAlpha } from '../../utils/teamColors';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
-import { pickSquarePhoto } from '../../utils/imagePicker';
 import { colors, fonts, spacing, borderRadius, shadows, layout, themed } from '../../constants/theme';
 import { showConfirm, showMessage } from '../../utils/alerts';
 import { buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
@@ -69,6 +76,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showCallModal, setShowCallModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showAdjustModal, setShowAdjustModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
   const hasAutoOpenedConfig = useRef(false);
@@ -201,23 +209,6 @@ export function LivePeladaScreen({ navigation, route }: Props) {
       `Remover o gol ${ev.scorerName ? `de ${ev.scorerName} ` : ''}da súmula? As estatísticas do jogador também voltam.`,
       () => runAction(() => removeLiveGoal(pelada.id, ev.id)),
       'Apagar'
-    );
-  }
-
-  async function handlePickTeamPhoto(teamName: string) {
-    if (!pelada) return;
-    const photo = await pickSquarePhoto(192);
-    if (!photo) return;
-    runAction(() => setTeamPhoto(pelada.id, teamName, photo), 'Foto do time atualizada.');
-  }
-
-  function handleRemoveTeamPhoto(teamName: string) {
-    if (!pelada) return;
-    showConfirm(
-      'Remover foto',
-      `Remover a foto do ${teamName}?`,
-      () => runAction(() => setTeamPhoto(pelada.id, teamName, null)),
-      'Remover'
     );
   }
 
@@ -520,60 +511,56 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   const scoreA = live?.scoreA ?? 0;
   const scoreB = live?.scoreB ?? 0;
 
-  const renderCrest = (teamName: string) => {
-    const photo = teamPhotos[teamName];
-    const crest = (
-      <View>
-        <Avatar name={teamName.replace(/^time\s+/i, '')} photoUrl={photo} size={44} rounded borderColor={colors.borderStrong} />
+  const teamColor = (teamName: string) => getTeamColor(cfg, teamName);
+
+  async function handleAdjust(action: AdjustTeamsAction): Promise<boolean> {
+    if (!pelada) return false;
+    setActionLoading(true);
+    try {
+      setPelada(await adjustPeladaTeams(pelada.id, action));
+      return true;
+    } catch (error: any) {
+      showMessage('Erro', error.response?.data?.error || 'Não foi possível ajustar os times');
+      return false;
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  const renderTeamScoreCol = (teamName: string, consecutiveWins: number | undefined, _score: number) => {
+    const color = teamColor(teamName);
+    const atLimit =
+      Boolean(cfg.maxConsecutiveWins && cfg.maxConsecutiveWins > 0 && consecutiveWins && consecutiveWins >= cfg.maxConsecutiveWins);
+    return (
+      <View style={styles.sbTeamCol}>
+        <TeamBadge name={teamName} color={color} photoUrl={teamPhotos[teamName]} size={52} />
+        <Text style={styles.sbTeamName} numberOfLines={2}>
+          {teamName}
+        </Text>
+        {consecutiveWins && consecutiveWins > 0 ? (
+          <Text style={[styles.sbStreak, atLimit && { color: colors.warning }]} numberOfLines={1}>
+            {consecutiveWins}ª vitória seguida{atLimit ? ' · limite' : ''}
+          </Text>
+        ) : null}
         {canManage ? (
-          <View style={styles.crestEditBadge}>
-            <Ionicons name="camera" size={11} color={colors.textInverse} />
-          </View>
+          <TouchableOpacity
+            style={[
+              styles.sbGoalBtn,
+              { backgroundColor: color },
+              needsOutline(color) && { borderWidth: 1, borderColor: colors.borderStrong },
+            ]}
+            disabled={actionLoading}
+            onPress={() => openGoalModal(teamName)}
+            accessibilityRole="button"
+            accessibilityLabel={`Marcar gol do ${teamName}`}
+          >
+            <Ionicons name="football" size={15} color={textOnColor(color)} />
+            <Text style={[styles.sbGoalText, { color: textOnColor(color) }]}>Gol</Text>
+          </TouchableOpacity>
         ) : null}
       </View>
     );
-    if (!canManage) return crest;
-    return (
-      <TouchableOpacity
-        onPress={() => handlePickTeamPhoto(teamName)}
-        onLongPress={() => photo && handleRemoveTeamPhoto(teamName)}
-        accessibilityRole="button"
-        accessibilityLabel={`Alterar foto do ${teamName}`}
-        accessibilityHint="Toque para escolher uma foto. Segure para remover."
-      >
-        {crest}
-      </TouchableOpacity>
-    );
   };
-
-  const renderTeamScoreCol = (teamName: string, consecutiveWins: number | undefined, score: number) => (
-    <View style={styles.liveTeamCol}>
-      {renderCrest(teamName)}
-      <Text style={styles.liveTeamName} numberOfLines={2}>
-        {teamName}
-      </Text>
-      {consecutiveWins && consecutiveWins > 0 ? (
-        <Text style={styles.teamStreakLabel} numberOfLines={1}>
-          {consecutiveWins}ª vitória seguida
-          {cfg.maxConsecutiveWins && cfg.maxConsecutiveWins > 0 && consecutiveWins >= cfg.maxConsecutiveWins
-            ? ' (limite)'
-            : ''}
-        </Text>
-      ) : null}
-      {canManage ? (
-        <TouchableOpacity
-          style={styles.goalBtn}
-          disabled={actionLoading}
-          onPress={() => openGoalModal(teamName)}
-          accessibilityRole="button"
-          accessibilityLabel={`Marcar gol do ${teamName}`}
-        >
-          <Ionicons name="football" size={14} color={colors.textInverse} />
-          <Text style={styles.goalBtnText}>Gol</Text>
-        </TouchableOpacity>
-      ) : null}
-    </View>
-  );
 
   const scoreboardContent =
     !live || !liveTeamA || !liveTeamB ? (
@@ -619,12 +606,12 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             ) : null}
           </View>
 
-          <View style={styles.liveScoreRow}>
+          <View style={styles.sbScoreRow}>
             {renderTeamScoreCol(liveTeamA.name, liveTeamA.consecutiveWins, scoreA)}
-            <View style={styles.liveScoreCenter}>
-              <Text style={styles.liveScoreText} accessibilityLabel={`Placar ${scoreA} a ${scoreB}`}>
+            <View style={styles.sbCenter}>
+              <Text style={styles.sbScore} accessibilityLabel={`Placar ${scoreA} a ${scoreB}`}>
                 {scoreA}
-                <Text style={styles.liveScoreX}> × </Text>
+                <Text style={styles.sbScoreX}> – </Text>
                 {scoreB}
               </Text>
             </View>
@@ -708,9 +695,9 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                   <View style={styles.tieBtnsRow}>
                     {(
                       [
-                        { key: 'TEAM_A', label: `Sai ${live.teamAName}` },
-                        { key: 'TEAM_B', label: `Sai ${live.teamBName}` },
-                        { key: 'BOTH', label: 'Saem Ambos' },
+                        { key: 'TEAM_A', label: `Sai ${live.teamAName.replace(/^time\s+/i, '')}` },
+                        { key: 'BOTH', label: 'Saem ambos' },
+                        { key: 'TEAM_B', label: `Sai ${live.teamBName.replace(/^time\s+/i, '')}` },
                       ] as { key: TieDecision; label: string }[]
                     ).map((opt) => {
                       const active = tieDecision === opt.key;
@@ -826,6 +813,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             events={live.events}
             photoByPlayerId={photoByPlayerId}
             teamPhotos={teamPhotos}
+            teamAColor={teamColor(liveTeamA.name)}
+            teamBColor={teamColor(liveTeamB.name)}
           />
         </View>
       </View>
@@ -894,115 +883,100 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   );
 
   // 2-Column Teams Display + Collapsible Queue / Pool
+  const renderQueuePerson = (p: { id: string; name: string; isGoalkeeper: boolean; position: string | null }, idx: number | null) => (
+    <View key={p.id} style={styles.queueRow}>
+      {idx !== null ? <Text style={styles.queueIdx}>{idx + 1}</Text> : null}
+      <Avatar name={p.name} photoUrl={photoByPlayerId[p.id]} size={28} borderColor={colors.borderStrong} />
+      <Text style={styles.queueName} numberOfLines={1}>
+        {p.name}
+      </Text>
+      <Text style={[styles.queueRole, p.isGoalkeeper && { color: colors.info, fontWeight: '700' }]} numberOfLines={1}>
+        {p.isGoalkeeper ? 'goleiro' : p.position || ''}
+      </Text>
+    </View>
+  );
+
   const teamsSection = (
     <View style={styles.sectionCard}>
       <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitleNoMargin}>Times em Quadra</Text>
-        {pelada.teams.length > 0 && (
-          <TouchableOpacity onPress={handleShareTeamsWhatsApp}>
-            <Text style={styles.inlineLinkText}>Enviar no WhatsApp</Text>
-          </TouchableOpacity>
-        )}
+        <Text style={styles.sectionTitleNoMargin}>Times em quadra</Text>
+        <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
+          {pelada.teams.length > 0 && (
+            <TouchableOpacity onPress={handleShareTeamsWhatsApp} accessibilityRole="button">
+              <Text style={styles.inlineLinkText}>Enviar no WhatsApp</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {pelada.teams.length === 0 ? (
         <View style={styles.inlineEmptyBox}>
           <Text style={styles.inlineEmptyTitle}>Nenhum time sorteado</Text>
           <Text style={styles.inlineEmptySubtitle}>
-            Abra a Chamada para marcar quem chegou e toque em Sortear Times. As regras ficam na
-            engrenagem (⚙).
+            Na aba Chamada, marque quem chegou e toque em Sortear times.
           </Text>
         </View>
       ) : (
-        <View style={{ marginTop: spacing.sm, gap: spacing.sm }}>
-          {pelada.lastRotationSummary ? (
-            <View style={styles.rotationBanner}>
-              <Text style={styles.rotationBannerLabel}>ÚLTIMA ROTAÇÃO</Text>
-              <Text style={styles.rotationBannerText}>{pelada.lastRotationSummary}</Text>
-            </View>
+        <View style={{ marginTop: spacing.sm, gap: spacing.sm + 2 }}>
+          {canManage ? (
+            <TouchableOpacity
+              style={styles.adjustBtn}
+              onPress={() => setShowAdjustModal(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Ajustar times manualmente"
+            >
+              <Ionicons name="swap-horizontal" size={18} color={colors.textPrimary} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.adjustBtnTitle}>Ajustar times</Text>
+                <Text style={styles.adjustBtnSub}>Substituição, troca de time, mandar para a fila</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
           ) : null}
+
+          <RotationCard
+            rotation={pelada.lastRotation}
+            summary={pelada.lastRotationSummary}
+            photoById={photoByPlayerId}
+            colorOf={teamColor}
+            teamPhotos={teamPhotos}
+          />
 
           <View style={styles.teamsGrid}>
             {pelada.teams.map((team, idx) => (
-              <View
+              <TeamRosterCard
                 key={`${team.name}-${idx}`}
-                style={[styles.teamCard, !isCompact && styles.teamCardHalf]}
-              >
-                <View style={styles.teamHeaderRow}>
-                  <Text style={styles.teamTitle} numberOfLines={1}>
-                    {team.name}
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    {team.consecutiveWins && team.consecutiveWins > 0 ? (
-                      <View style={styles.streakPill}>
-                        <Text style={styles.streakPillText}>
-                          {team.consecutiveWins} {team.consecutiveWins === 1 ? 'vitória' : 'vitórias'}
-                        </Text>
-                      </View>
-                    ) : null}
-                    <Text style={styles.teamCountText}>{team.players.length}</Text>
-                  </View>
-                </View>
-                {team.players.map((tp) => (
-                  <Text key={tp.id} style={styles.teamPlayerLine} numberOfLines={1}>
-                    {tp.isGoalkeeper ? '[GOL] ' : '• '}
-                    {tp.name}
-                  </Text>
-                ))}
-              </View>
+                team={team}
+                color={teamColor(team.name)}
+                photo={teamPhotos[team.name]}
+                photoById={photoByPlayerId}
+                maxConsecutiveWins={cfg.maxConsecutiveWins}
+                style={isDesktop ? styles.teamCardHalf : styles.teamCardFull}
+              />
             ))}
           </View>
 
           {waitingQueue.length > 0 && (
-            <View style={[styles.teamCard, { borderColor: colors.infoBorder }]}>
-              <TouchableOpacity
-                style={styles.accordionHeader}
-                onPress={() => setExpandQueue((v) => !v)}
-              >
-                <Text style={[styles.teamTitle, { color: colors.info }]}>
-                  Fila de Próximos ({waitingQueue.length}) — Entram com certeza
-                </Text>
+            <View style={styles.queueCard}>
+              <TouchableOpacity style={styles.accordionHeader} onPress={() => setExpandQueue((v) => !v)}>
+                <Text style={styles.queueTitle}>Fila de próximos · {waitingQueue.length}</Text>
                 <Text style={styles.accordionChevron}>{expandQueue ? '▴' : '▾'}</Text>
               </TouchableOpacity>
-              {expandQueue && (
-                <View style={{ marginTop: spacing.xs }}>
-                  {waitingQueue.map((p, idx) => (
-                    <Text key={p.id} style={styles.teamPlayerLine}>
-                      {idx + 1}. {p.isGoalkeeper ? '[GOL] ' : ''}
-                      {p.name}
-                      {p.position && !p.isGoalkeeper ? ` (${p.position})` : ''}
-                    </Text>
-                  ))}
-                </View>
-              )}
+              <Text style={styles.queueHint}>Entram na ordem, sem sorteio.</Text>
+              {expandQueue && <View style={{ gap: 6, marginTop: spacing.xs }}>{waitingQueue.map((p, idx) => renderQueuePerson(p, idx))}</View>}
             </View>
           )}
 
           {lastLoserPool.length > 0 && (
-            <View style={[styles.teamCard, { borderColor: colors.warningBorder }]}>
-              <TouchableOpacity
-                style={styles.accordionHeader}
-                onPress={() => setExpandLoserPool((v) => !v)}
-              >
-                <Text style={[styles.teamTitle, { color: colors.warning }]}>
-                  Pool do Perdedor Anterior ({lastLoserPool.length})
-                </Text>
+            <View style={styles.queueCard}>
+              <TouchableOpacity style={styles.accordionHeader} onPress={() => setExpandLoserPool((v) => !v)}>
+                <Text style={styles.queueTitle}>Saíram na última partida · {lastLoserPool.length}</Text>
                 <Text style={styles.accordionChevron}>{expandLoserPool ? '▴' : '▾'}</Text>
               </TouchableOpacity>
-              {expandLoserPool && (
-                <View style={{ marginTop: spacing.xs }}>
-                  <Text style={[styles.helperText, { marginBottom: spacing.xs }]}>
-                    Caso faltem vagas na fila acima para completar {cfg.playersPerTeam}, as vagas
-                    restantes são sorteadas entre estes atletas:
-                  </Text>
-                  {lastLoserPool.map((p) => (
-                    <Text key={p.id} style={styles.teamPlayerLine}>
-                      • {p.name}
-                      {p.position ? ` (${p.position})` : ''}
-                    </Text>
-                  ))}
-                </View>
-              )}
+              <Text style={styles.queueHint}>
+                Se a fila não completar {cfg.playersPerTeam}, as vagas restantes são sorteadas entre eles.
+              </Text>
+              {expandLoserPool && <View style={{ gap: 6, marginTop: spacing.xs }}>{lastLoserPool.map((p) => renderQueuePerson(p, null))}</View>}
             </View>
           )}
         </View>
@@ -1064,7 +1038,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     return p.displayName.toLowerCase().includes(q) || (p.position || '').toLowerCase().includes(q);
   });
 
-  const statsCandidates = filteredConfirmedForModal.filter(
+  const statsCandidates = allConfirmed.filter(
     (p) =>
       p.attendanceStatus === 'PRESENT' ||
       p.attendanceStatus === 'INJURED' ||
@@ -1372,119 +1346,34 @@ export function LivePeladaScreen({ navigation, route }: Props) {
         </Modal>
       )}
 
-      {/* POP-UP MODAL: SÚMULA DE GOLS E ASSISTÊNCIAS */}
+      {/* SÚMULA DO DIA */}
       {canManage && (
-        <Modal
+        <StatsSheetModal
           visible={showStatsModal}
-          animationType="fade"
-          transparent
-          onRequestClose={() => setShowStatsModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalHeader}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.modalEyebrow}>SÚMULA DA RODADA</Text>
-                  <Text style={styles.modalTitle}>Gols e Assistências</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.modalCloseBtn}
-                  onPress={() => setShowStatsModal(false)}
-                >
-                <Ionicons name="close" size={18} color={colors.textSecondary} />
-                </TouchableOpacity>
-              </View>
+          players={statsCandidates}
+          teams={pelada.teams}
+          colorOf={teamColor}
+          photoById={photoByPlayerId}
+          teamPhotos={teamPhotos}
+          busy={actionLoading}
+          onChange={(player, goals, assists) =>
+            runAction(() => updatePlayerStats(pelada.id, player.id, { goals, assists }))
+          }
+          onClose={() => setShowStatsModal(false)}
+        />
+      )}
 
-              <TextInput
-                style={styles.modalSearchInput}
-                placeholder="Buscar jogador..."
-                placeholderTextColor={colors.textMuted}
-                value={modalSearch}
-                onChangeText={setModalSearch}
-              />
-
-              <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-                {statsCandidates.length === 0 ? (
-                  <Text style={styles.emptyText}>
-                    Marque jogadores como Presente na chamada para lançar estatísticas.
-                  </Text>
-                ) : (
-                  statsCandidates.map((player) => (
-                    <View key={player.id} style={styles.statsRow}>
-                      <View style={{ flex: 1, minWidth: 120 }}>
-                        <Text style={styles.playerName} numberOfLines={1}>
-                          {player.displayName}
-                          {player.isGoalkeeper ? ' (GOL)' : ''}
-                        </Text>
-                        <Text style={styles.statsLabel}>
-                          {player.goals}G • {player.assists}A • {player.wins}V
-                        </Text>
-                      </View>
-                      <View style={styles.counterGroup}>
-                        <TouchableOpacity
-                          style={styles.counterBtn}
-                          hitSlop={HIT_SLOP}
-                          onPress={() =>
-                            runAction(() =>
-                              updatePlayerStats(pelada.id, player.id, {
-                                goals: Math.max(0, player.goals - 1),
-                                assists: player.assists,
-                              })
-                            )
-                          }
-                        >
-                          <Text style={styles.counterBtnText}>-G</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.counterBtn}
-                          hitSlop={HIT_SLOP}
-                          onPress={() =>
-                            runAction(() =>
-                              updatePlayerStats(pelada.id, player.id, {
-                                goals: player.goals + 1,
-                                assists: player.assists,
-                              })
-                            )
-                          }
-                        >
-                          <Text style={styles.counterBtnText}>+G</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.counterBtn}
-                          hitSlop={HIT_SLOP}
-                          onPress={() =>
-                            runAction(() =>
-                              updatePlayerStats(pelada.id, player.id, {
-                                goals: player.goals,
-                                assists: Math.max(0, player.assists - 1),
-                              })
-                            )
-                          }
-                        >
-                          <Text style={styles.counterBtnText}>-A</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.counterBtn}
-                          hitSlop={HIT_SLOP}
-                          onPress={() =>
-                            runAction(() =>
-                              updatePlayerStats(pelada.id, player.id, {
-                                goals: player.goals,
-                                assists: player.assists + 1,
-                              })
-                            )
-                          }
-                        >
-                          <Text style={styles.counterBtnText}>+A</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))
-                )}
-              </ScrollView>
-            </View>
-          </View>
-        </Modal>
+      {/* AJUSTE MANUAL DOS TIMES */}
+      {canManage && (
+        <AdjustTeamsModal
+          visible={showAdjustModal}
+          pelada={pelada}
+          colorOf={teamColor}
+          photoById={photoByPlayerId}
+          busy={actionLoading}
+          onApply={handleAdjust}
+          onClose={() => setShowAdjustModal(false)}
+        />
       )}
 
       {/* POP-UP MODAL: MARCAR GOL NA SÚMULA */}
@@ -1611,6 +1500,65 @@ export function LivePeladaScreen({ navigation, route }: Props) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  sbScoreRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  sbTeamCol: { flex: 1, alignItems: 'center', gap: 6 },
+  sbTeamName: { color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '700', textAlign: 'center' },
+  sbStreak: { color: colors.gold, fontSize: 11, fontWeight: '700' },
+  sbGoalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    minWidth: 96,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.md,
+  },
+  sbGoalText: { fontSize: fonts.sizes.md - 1, fontWeight: '800' },
+  sbCenter: { minWidth: 120, alignItems: 'center', paddingTop: 4 },
+  sbScore: {
+    fontFamily: fonts.display,
+    color: colors.textPrimary,
+    fontSize: 56,
+    lineHeight: 60,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  sbScoreX: { color: colors.textMuted, fontSize: 34 },
+  adjustBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    minHeight: 56,
+    padding: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+  },
+  adjustBtnTitle: { color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '700' },
+  adjustBtnSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs },
+  queueCard: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    padding: spacing.sm + 2,
+  },
+  queueTitle: { color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
+  queueHint: { color: colors.textMuted, fontSize: fonts.sizes.xs, marginTop: 2 },
+  queueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
+  queueIdx: { width: 18, color: colors.textMuted, fontSize: fonts.sizes.xs, fontWeight: '700', textAlign: 'right' },
+  queueName: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.sm },
+  queueRole: { color: colors.textMuted, fontSize: fonts.sizes.xs, maxWidth: 120 },
   liveClockRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2229,6 +2177,7 @@ const styles = themed(() => StyleSheet.create({
     flex: 1,
     minWidth: '46%',
   },
+  teamCardFull: { width: '100%' },
   teamHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -2338,12 +2287,11 @@ const styles = themed(() => StyleSheet.create({
   },
   tieBtnsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: spacing.xs + 2,
   },
   tieBtn: {
     flex: 1,
-    minWidth: 96,
+    paddingHorizontal: 6,
     minHeight: 38,
     backgroundColor: colors.surfaceLight,
     borderWidth: 1,
@@ -2351,7 +2299,6 @@ const styles = themed(() => StyleSheet.create({
     borderRadius: borderRadius.sm,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xs + 2,
   },
   tieBtnActive: {
     borderColor: colors.primary,

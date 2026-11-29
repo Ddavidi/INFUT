@@ -25,10 +25,24 @@ interface AvatarProps {
   /** quadrado com cantos arredondados (como nas escalacoes) em vez de circulo */
   rounded?: boolean;
   borderColor?: string;
+  borderWidth?: number;
+  /** cor de fundo das iniciais (ex.: cor do time); padrao: cor estavel pelo nome */
+  backgroundColor?: string;
+  textColor?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-export function Avatar({ name, photoUrl, size = 40, rounded = false, borderColor, style }: AvatarProps) {
+export function Avatar({
+  name,
+  photoUrl,
+  size = 40,
+  rounded = false,
+  borderColor,
+  borderWidth = 1,
+  backgroundColor,
+  textColor,
+  style,
+}: AvatarProps) {
   const radius = rounded ? Math.round(size * 0.28) : size / 2;
   return (
     <View
@@ -38,8 +52,9 @@ export function Avatar({ name, photoUrl, size = 40, rounded = false, borderColor
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: photoUrl ? colors.surfaceLight : colorFor(name || '?'),
+          backgroundColor: photoUrl ? colors.surfaceLight : backgroundColor || colorFor(name || '?'),
           borderColor: borderColor || 'rgba(255,255,255,0.85)',
+          borderWidth,
         },
         style,
       ]}
@@ -48,11 +63,17 @@ export function Avatar({ name, photoUrl, size = 40, rounded = false, borderColor
       {photoUrl ? (
         <Image
           source={{ uri: photoUrl }}
-          style={{ width: size - 2, height: size - 2, borderRadius: radius }}
+          style={{ width: size - borderWidth * 2, height: size - borderWidth * 2, borderRadius: radius }}
           resizeMode="cover"
         />
       ) : (
-        <Text style={[styles.initials, { fontSize: Math.max(10, Math.round(size * 0.38)) }]}>
+        <Text
+          style={[
+            styles.initials,
+            { fontSize: Math.max(10, Math.round(size * 0.38)) },
+            textColor ? { color: textColor } : null,
+          ]}
+        >
           {getInitials(name || '?')}
         </Text>
       )}
@@ -65,7 +86,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderWidth: 1,
   },
   initials: {
     color: '#FFFFFF',

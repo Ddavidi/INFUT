@@ -67,6 +67,9 @@ export const updateGameConfigSchema = z.object({
   fixedTeamsCount: z.number().int().min(2).max(8).optional(),
   teamNames: z.array(z.string().min(1).max(60)).min(2).max(8).optional(),
   maxConsecutiveWins: z.number().int().min(0).max(20).optional(),
+  teamColors: z
+    .record(z.string().min(1).max(60), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor invalida').nullable())
+    .optional(),
 });
 
 export const updateVotingStatusSchema = z.object({
@@ -142,6 +145,14 @@ export const setManualTeamsSchema = z.object({
   ).min(1),
 });
 
+export const adjustTeamsSchema = z.object({
+  action: z.enum(['SWAP', 'MOVE', 'REMOVE']),
+  playerId: z.string().min(1),
+  otherPlayerId: z.string().min(1).optional(),
+  /** nome do time ou 'QUEUE' */
+  to: z.string().min(1).max(60).optional(),
+});
+
 export type CreatePeladaInput = z.infer<typeof createPeladaSchema>;
 export type UpdatePeladaInput = z.infer<typeof updatePeladaSchema>;
 export type RsvpInput = z.infer<typeof rsvpSchema>;
@@ -164,3 +175,4 @@ export type LiveMatchupInput = z.infer<typeof liveMatchupSchema>;
 export type LiveTimerInput = z.infer<typeof liveTimerSchema>;
 export type TeamPhotoInput = z.infer<typeof teamPhotoSchema>;
 export type SetManualTeamsInput = z.infer<typeof setManualTeamsSchema>;
+export type AdjustTeamsInput = z.infer<typeof adjustTeamsSchema>;

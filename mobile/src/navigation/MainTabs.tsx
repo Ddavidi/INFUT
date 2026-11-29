@@ -5,7 +5,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { FeedScreen } from '../screens/home/FeedScreen';
 import { ExploreScreen } from '../screens/home/ExploreScreen';
-import { RankingScreen } from '../screens/home/RankingScreen';
 import { EditProfileScreen } from '../screens/profile/EditProfileScreen';
 import { colors, fonts, borderRadius, spacing } from '../constants/theme';
 import { useResponsive } from '../hooks/useResponsive';
@@ -93,20 +92,6 @@ export function MainTabs() {
             <Ionicons
               name={focused ? 'compass' : 'compass-outline'}
               size={22}
-              color={color}
-            />
-          ),
-        }}
-      />
-      <Tab.Screen
-        name="Ranking"
-        component={RankingScreen}
-        options={{
-          title: 'Ranking',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'trophy' : 'trophy-outline'}
-              size={21}
               color={color}
             />
           ),

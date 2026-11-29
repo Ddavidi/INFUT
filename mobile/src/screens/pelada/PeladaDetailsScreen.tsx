@@ -40,10 +40,13 @@ import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { ActionSheet, ActionSheetItem } from '../../components/ui/ActionSheet';
 import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
 import { copyPixKey } from '../../utils/clipboard';
+import { PeladaRankingPanel } from '../../components/pelada/PeladaRankingPanel';
+import { Avatar } from '../../components/ui/Avatar';
+import { useAuth } from '../../hooks/useAuth';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PeladaDetails'>;
 
-type DetailTab = 'game' | 'list' | 'cash' | 'history';
+type DetailTab = 'game' | 'list' | 'cash' | 'ranking';
 
 const HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
 
@@ -52,7 +55,7 @@ function getPaymentLabel(status: PaymentStatus): { text: string; color: string; 
     case 'PAID':
       return { text: 'Pago', color: colors.success, bg: colors.successSoft };
     case 'WAITING_CONFIRMATION':
-      return { text: 'Em análise', color: colors.warning, bg: colors.warningSoft };
+      return { text: 'A confirmar', color: colors.info, bg: colors.infoSoft };
     case 'EXEMPT':
       return { text: 'Isento', color: colors.info, bg: colors.infoSoft };
     default:
@@ -63,6 +66,7 @@ function getPaymentLabel(status: PaymentStatus): { text: string; color: string; 
 export function PeladaDetailsScreen({ navigation, route }: Props) {
   const { peladaId } = route.params;
   const { isDesktop, containerMaxWidth, pagePadding, topSpace } = useResponsive();
+  const { user } = useAuth();
 
   const [pelada, setPelada] = useState<Pelada | null>(null);
   const [loading, setLoading] = useState(true);
@@ -317,7 +321,8 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       : 100;
 
   const peladaStatus = pelada.status || 'OPEN';
-  const showPaymentStatusOnList = hasAnyPrice(pelada);
+  // a lista da pelada mostra so quem vai; pagamento fica no Caixa (organizador) e no seu cartao
+  const showPaymentStatusOnList = false;
   const effectiveTab: DetailTab = !canManage && activeTab === 'cash' ? 'game' : activeTab;
 
   function renderPlayerRow(player: PeladaPlayer, index: number, showPayment = false) {
@@ -521,8 +526,16 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       tabs={[
         { key: 'game', label: 'Jogo' },
         { key: 'list', label: 'Lista', count: pelada.confirmedCount },
-        ...(canManage ? [{ key: 'cash' as const, label: 'Caixa' }] : []),
-        { key: 'history', label: 'Histórico' },
+        ...(canManage
+          ? [
+            {
+              key: 'cash' as const,
+              label: 'Caixa',
+              ...(pelada.financialSummary.waitingCount > 0 ? { count: pelada.financialSummary.waitingCount } : {}),
+            },
+          ]
+          : []),
+        { key: 'ranking', label: 'Ranking' },
       ]}
     />
   );
@@ -559,78 +572,87 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     </TouchableOpacity>
   );
 
-  const pixCardContent =
-    pelada.pixKey || hasAnyPrice(pelada) ? (
-      <View style={styles.sectionCard}>
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitleNoMargin}>Chave Pix</Text>
-          {pelada.myPlayer && pelada.myStatus === 'CONFIRMED' && (
-            <View
-              style={[
-                styles.paymentPill,
-                { backgroundColor: getPaymentLabel(pelada.myPlayer.paymentStatus).bg },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.paymentStatusText,
-                  { color: getPaymentLabel(pelada.myPlayer.paymentStatus).color },
-                ]}
-              >
-                Você: {getPaymentLabel(pelada.myPlayer.paymentStatus).text}
-              </Text>
-            </View>
-          )}
-        </View>
+  const myPrice =
+    pelada.myPlayer && typeof pelada.myPlayer.unitPrice === 'number' ? pelada.myPlayer.unitPrice : 0;
+  const myPayment = pelada.myPlayer?.paymentStatus;
+  const showMyPayment =
+    pelada.myStatus === 'CONFIRMED' && Boolean(pelada.myPlayer) && (myPrice > 0 || myPayment === 'PAID');
 
-        {pelada.myPlayer && pelada.myStatus === 'CONFIRMED' && typeof pelada.myPlayer.unitPrice === 'number' ? (
-          <Text style={[styles.emptyListText, { fontStyle: 'normal', marginBottom: spacing.xs }]}>
-            Seu valor ({pelada.myPlayer.isGoalkeeper ? 'goleiro' : pelada.myPlayer.memberType === 'MENSALISTA' ? 'mensalista' : 'avulso'}):{' '}
-            {pelada.myPlayer.unitPrice > 0 ? formatBRL(pelada.myPlayer.unitPrice) : 'isento'}
-          </Text>
-        ) : null}
-        {pelada.pixKey ? (
-          <>
+  const pixCardContent = showMyPayment ? (
+    <View style={styles.sectionCard}>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitleNoMargin}>Seu pagamento</Text>
+        <Text style={styles.payAmount}>{myPrice > 0 ? formatBRL(myPrice) : 'isento'}</Text>
+      </View>
+
+      {myPayment === 'PENDING' ? (
+        <>
+          <View style={styles.paySteps}>
+            <Text style={styles.payStep}>
+              <Text style={styles.payStepNum}>1 </Text> Copie a chave Pix e faça o pagamento.
+            </Text>
+            <Text style={styles.payStep}>
+              <Text style={styles.payStepNum}>2 </Text> Toque em "Já fiz o Pix" para avisar o organizador.
+            </Text>
+          </View>
+          {pelada.pixKey ? (
             <Text style={styles.pixKeyText} selectable>
               {pelada.pixKey}
             </Text>
-            <View style={[styles.rsvpRow, { marginTop: spacing.sm + 4 }]}>
-              <TouchableOpacity
-                style={[styles.rsvpBtn, styles.secondaryActionBtn]}
-                onPress={handleCopyPix}
-              >
-                <Text style={styles.secondaryActionText}>Copiar Chave Pix</Text>
+          ) : (
+            <Text style={styles.emptyListText}>O organizador ainda não cadastrou a chave Pix.</Text>
+          )}
+          <View style={[styles.rsvpRow, { marginTop: spacing.sm + 4 }]}>
+            {pelada.pixKey ? (
+              <TouchableOpacity style={[styles.rsvpBtn, styles.secondaryActionBtn]} onPress={handleCopyPix}>
+                <Text style={styles.secondaryActionText}>Copiar chave</Text>
               </TouchableOpacity>
-              {pelada.myPlayer &&
-                pelada.myStatus === 'CONFIRMED' &&
-                pelada.myPlayer.paymentStatus === 'PENDING' && (
-                  <TouchableOpacity
-                    style={[styles.rsvpBtn, { backgroundColor: colors.primary }]}
-                    disabled={actionLoading}
-                    onPress={() =>
-                      runAction(
-                        () =>
-                          updatePlayerPayment(
-                            pelada.id,
-                            pelada.myPlayer!.id,
-                            'WAITING_CONFIRMATION'
-                          ),
-                        'Pagamento informado! Aguardando baixa do organizador.'
-                      )
-                    }
-                  >
-                    <Text style={styles.rsvpBtnDarkText}>Já Paguei via Pix</Text>
-                  </TouchableOpacity>
-                )}
-            </View>
-          </>
-        ) : (
-          <Text style={styles.emptyListText}>
-            Chave Pix ainda não cadastrada pelo organizador.
-          </Text>
-        )}
-      </View>
-    ) : null;
+            ) : null}
+            <TouchableOpacity
+              style={[styles.rsvpBtn, { backgroundColor: colors.primary }]}
+              disabled={actionLoading}
+              onPress={() =>
+                runAction(
+                  () => updatePlayerPayment(pelada.id, pelada.myPlayer!.id, 'WAITING_CONFIRMATION'),
+                  'Avisamos o organizador. Agora é só ele confirmar o recebimento.'
+                )
+              }
+            >
+              <Text style={styles.rsvpBtnDarkText}>Já fiz o Pix</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      ) : myPayment === 'WAITING_CONFIRMATION' ? (
+        <View style={styles.payStatusBox}>
+          <Ionicons name="time-outline" size={20} color={colors.info} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.payStatusTitle}>Aguardando o organizador confirmar</Text>
+            <Text style={styles.payStatusText}>Você avisou que pagou. Assim que ele confirmar o recebimento, aparece aqui.</Text>
+            <TouchableOpacity
+              onPress={() => runAction(() => updatePlayerPayment(pelada.id, pelada.myPlayer!.id, 'PENDING'))}
+              disabled={actionLoading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.payUndo}>Ainda não paguei, desfazer aviso</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : myPayment === 'PAID' ? (
+        <View style={styles.payStatusBox}>
+          <Ionicons name="checkmark-circle" size={20} color={colors.success} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.payStatusTitle}>Pagamento confirmado</Text>
+            <Text style={styles.payStatusText}>O organizador confirmou que recebeu.</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.payStatusBox}>
+          <Ionicons name="pricetag-outline" size={20} color={colors.textSecondary} />
+          <Text style={[styles.payStatusText, { flex: 1 }]}>Você está isento nesta pelada.</Text>
+        </View>
+      )}
+    </View>
+  ) : null;
 
   const rsvpCardContent = (
     <View style={styles.sectionCard}>
@@ -1094,11 +1116,57 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
           {effectiveTab === 'list' && rostersContent}
 
-          {effectiveTab === 'history' && pastEditionsContent}
+          {effectiveTab === 'ranking' && (
+            <>
+              <PeladaRankingPanel pelada={pelada} currentUserId={user?.id} />
+              {pastEditionsContent}
+            </>
+          )}
 
           {/* TAB 2: FINANCEIRO (EXCLUSIVO PARA ORGANIZADORES) */}
           {canManage && effectiveTab === 'cash' && (
             <View>
+              {allConfirmed.some((p) => p.paymentStatus === 'WAITING_CONFIRMATION') ? (
+                <View style={[styles.sectionCard, { borderColor: colors.infoBorder }]}>
+                  <Text style={styles.sectionTitle}>Para confirmar</Text>
+                  <Text style={[styles.helperText, { marginBottom: spacing.sm }]}>
+                    Estes jogadores avisaram que fizeram o Pix. Confira no seu banco e confirme.
+                  </Text>
+                  {allConfirmed
+                    .filter((p) => p.paymentStatus === 'WAITING_CONFIRMATION')
+                    .map((p) => (
+                      <View key={p.id} style={styles.confirmRow}>
+                        <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={36} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.playerName} numberOfLines={1}>
+                            {p.displayName}
+                          </Text>
+                          <Text style={styles.helperText}>
+                            {typeof p.unitPrice === 'number' ? formatBRL(p.unitPrice) : ''}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.confirmNoBtn}
+                          disabled={actionLoading}
+                          onPress={() => runAction(() => updatePlayerPayment(pelada.id, p.id, 'PENDING'))}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Não recebi o Pix de ${p.displayName}`}
+                        >
+                          <Text style={styles.confirmNoText}>Não recebi</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.confirmYesBtn}
+                          disabled={actionLoading}
+                          onPress={() => runAction(() => updatePlayerPayment(pelada.id, p.id, 'PAID'))}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Confirmar Pix de ${p.displayName}`}
+                        >
+                          <Text style={styles.confirmYesText}>Recebi</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))}
+                </View>
+              ) : null}
               <View style={styles.sectionCard}>
                 <View style={styles.sectionHeaderRow}>
                   <Text style={styles.sectionTitleNoMargin}>Resumo do Caixa</Text>
@@ -1568,6 +1636,54 @@ const styles = themed(() => StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm + 2,
   },
+  payAmount: {
+    color: colors.textPrimary,
+    fontFamily: fonts.display,
+    fontSize: 22,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  paySteps: { gap: 4, marginTop: spacing.sm, marginBottom: spacing.sm },
+  payStep: { color: colors.textSecondary, fontSize: fonts.sizes.sm, lineHeight: 20 },
+  payStepNum: { color: colors.primary, fontWeight: '800' },
+  payStatusBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    padding: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+  },
+  payStatusTitle: { color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '700' },
+  payStatusText: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, lineHeight: 18 },
+  payUndo: { color: colors.textMuted, fontSize: fonts.sizes.xs + 1, textDecorationLine: 'underline', marginTop: 4 },
+  confirmRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 56,
+    paddingVertical: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  confirmNoBtn: {
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.sm + 2,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    justifyContent: 'center',
+  },
+  confirmNoText: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, fontWeight: '600' },
+  confirmYesBtn: {
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: borderRadius.sm + 2,
+    backgroundColor: colors.success,
+    justifyContent: 'center',
+  },
+  confirmYesText: { color: colors.background, fontSize: fonts.sizes.xs + 1, fontWeight: '800' },
   topArea: {
     backgroundColor: colors.background,
     alignItems: 'center',

@@ -13,6 +13,7 @@ import {
   TeamPhotoInput,
   RsvpInput,
   SetManualTeamsInput,
+  AdjustTeamsInput,
   UpdateCheckinInput,
   UpdateGameConfigInput,
   UpdatePeladaInput,
@@ -35,6 +36,8 @@ export interface PeladaGameConfig {
   maxConsecutiveWins?: number;
   /** Escudo/foto de cada time, por nome do time (data URL ou http). */
   teamPhotos?: Record<string, string>;
+  /** Cor de cada time (#RRGGBB), por nome do time. */
+  teamColors?: Record<string, string>;
 }
 
 export interface LiveGoalEvent {
@@ -69,6 +72,21 @@ export interface DrawnTeamPlayer {
   name: string;
   position: string | null;
   isGoalkeeper: boolean;
+  /** Jogador de linha que vai para o gol porque o time nao tem goleiro (nao segue as regras de goleiro). */
+  improvisedGoalkeeper?: boolean;
+}
+
+export type RotationSource = 'QUEUE' | 'POOL' | 'TEAM' | 'OUTSIDE';
+
+export interface RotationRecord {
+  /** Frase curta: "Time Preto venceu (2a vitoria seguida) e fica" */
+  headline: string;
+  at: string;
+  teams: {
+    name: string;
+    entered: { id: string; name: string; source: RotationSource; goalkeeper: boolean }[];
+    left: { id: string; name: string }[];
+  }[];
 }
 
 export interface DrawnTeam {
@@ -83,6 +101,7 @@ export interface StoredTeamsEnvelope {
   waitingQueue: DrawnTeamPlayer[];
   lastLoserPool: DrawnTeamPlayer[];
   lastRotationSummary: string | null;
+  lastRotation?: RotationRecord | null;
   config: PeladaGameConfig;
   votingStatus: PeladaVotingStatus;
   liveMatch?: LiveMatchState | null;
@@ -425,7 +444,15 @@ export class PeladaService {
           parsedConfig.teamPhotos && typeof parsedConfig.teamPhotos === 'object'
             ? parsedConfig.teamPhotos
             : {},
+        teamColors:
+          parsedConfig.teamColors && typeof parsedConfig.teamColors === 'object'
+            ? parsedConfig.teamColors
+            : {},
       },
+      lastRotation:
+        parsed.lastRotation && typeof parsed.lastRotation === 'object' && Array.isArray(parsed.lastRotation.teams)
+          ? parsed.lastRotation
+          : null,
       votingStatus: parsed.votingStatus === 'CLOSED' ? 'CLOSED' : 'OPEN',
       liveMatch: this.parseLiveMatch(parsed.liveMatch),
     };
@@ -564,6 +591,7 @@ export class PeladaService {
       waitingQueue: envelope.waitingQueue,
       lastLoserPool: envelope.lastLoserPool,
       lastRotationSummary: envelope.lastRotationSummary,
+      lastRotation: envelope.lastRotation || null,
       gameConfig: envelope.config,
       votingStatus: envelope.votingStatus,
       votesCastCount,
@@ -1242,6 +1270,72 @@ export class PeladaService {
     return this.getById(peladaId, actorUserId);
   }
 
+  /**
+   * Time sem goleiro: um jogador de linha vai para o gol de improviso.
+   * Mantem o improvisado atual se ele continua no time; quem esta fora perde a marcacao.
+   * O improvisado continua sendo jogador de linha para as regras de rotacao.
+   */
+  private assignImprovisedGoalkeepers(envelope: StoredTeamsEnvelope) {
+    for (const team of envelope.teams) {
+      const hasRealGk = team.players.some((p) => p.isGoalkeeper);
+      if (hasRealGk) {
+        team.players.forEach((p) => delete p.improvisedGoalkeeper);
+        continue;
+      }
+      const current = team.players.filter((p) => p.improvisedGoalkeeper);
+      if (current.length > 0) {
+        current.slice(1).forEach((p) => delete p.improvisedGoalkeeper);
+        continue;
+      }
+      const candidates = team.players.filter((p) => !p.isGoalkeeper);
+      if (candidates.length > 0) {
+        candidates[Math.floor(Math.random() * candidates.length)].improvisedGoalkeeper = true;
+      }
+    }
+    envelope.waitingQueue.forEach((p) => delete p.improvisedGoalkeeper);
+    envelope.lastLoserPool.forEach((p) => delete p.improvisedGoalkeeper);
+  }
+
+  /** Compara os times antes/depois de uma rotacao: quem entrou (e de onde) e quem saiu de cada time. */
+  private buildRotationRecord(
+    before: { teams: DrawnTeam[]; waitingQueue: DrawnTeamPlayer[]; lastLoserPool: DrawnTeamPlayer[] },
+    after: StoredTeamsEnvelope,
+    headline: string
+  ): RotationRecord | null {
+    const queueIds = new Set(before.waitingQueue.map((p) => p.id));
+    const poolIds = new Set(before.lastLoserPool.map((p) => p.id));
+    const teamOf = new Map<string, string>();
+    before.teams.forEach((t) => t.players.forEach((p) => teamOf.set(p.id, t.name)));
+
+    const teams = after.teams
+      .map((team) => {
+        const prev = before.teams.find((t) => t.name === team.name);
+        const prevIds = new Set((prev?.players || []).map((p) => p.id));
+        const nowIds = new Set(team.players.map((p) => p.id));
+        const entered = team.players
+          .filter((p) => !prevIds.has(p.id))
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            goalkeeper: p.isGoalkeeper,
+            source: (queueIds.has(p.id)
+              ? 'QUEUE'
+              : poolIds.has(p.id)
+                ? 'POOL'
+                : teamOf.has(p.id)
+                  ? 'TEAM'
+                  : 'OUTSIDE') as RotationSource,
+          }));
+        const left = (prev?.players || [])
+          .filter((p) => !nowIds.has(p.id))
+          .map((p) => ({ id: p.id, name: p.name }));
+        return { name: team.name, entered, left };
+      })
+      .filter((t) => t.entered.length > 0 || t.left.length > 0);
+
+    return { headline, at: new Date().toISOString(), teams };
+  }
+
   private toDrawnPlayer(p: any): DrawnTeamPlayer {
     const pos = p.position || p.user?.position || null;
     const isGk =
@@ -1283,6 +1377,26 @@ export class PeladaService {
         maxConsecutiveWins: input.maxConsecutiveWins,
       }),
     };
+
+    // Foto e cor acompanham o time quando ele e renomeado (mesma posicao na lista)
+    const prevNames = envelope.config.teamNames || [];
+    const photos = { ...(envelope.config.teamPhotos || {}) };
+    const teamColors = { ...(envelope.config.teamColors || {}) };
+    nextConfig.teamNames.forEach((name, i) => {
+      const prev = prevNames[i];
+      if (prev && prev !== name) {
+        if (photos[prev] && !photos[name]) photos[name] = photos[prev];
+        if (teamColors[prev] && !teamColors[name]) teamColors[name] = teamColors[prev];
+      }
+    });
+    if (input.teamColors) {
+      for (const [name, color] of Object.entries(input.teamColors)) {
+        if (color) teamColors[name] = color;
+        else delete teamColors[name];
+      }
+    }
+    nextConfig.teamPhotos = photos;
+    nextConfig.teamColors = teamColors;
 
     const minNamesNeeded =
       nextConfig.gameMode === 'FIXED_TEAMS'
@@ -1407,6 +1521,7 @@ export class PeladaService {
               if (fallbackQueueIdx !== -1) {
                 const [sub] = envelope.waitingQueue.splice(fallbackQueueIdx, 1);
                 team.players.push(sub);
+                envelope.lastRotation = null;
                 envelope.lastRotationSummary = `${removedPlayer.name} saiu (${
                   data.attendanceStatus === 'INJURED' ? 'machucado' : 'ausente'
                 }). ${sub.name} entrou da fila no ${team.name}.`;
@@ -1417,10 +1532,12 @@ export class PeladaService {
                 const pickIdx = poolIdx !== -1 ? poolIdx : 0;
                 const [sub] = envelope.lastLoserPool.splice(pickIdx, 1);
                 team.players.push(sub);
+                envelope.lastRotation = null;
                 envelope.lastRotationSummary = `${removedPlayer.name} saiu (${
                   data.attendanceStatus === 'INJURED' ? 'machucado' : 'ausente'
                 }). ${sub.name} entrou no ${team.name}.`;
               } else {
+                envelope.lastRotation = null;
                 envelope.lastRotationSummary = `${removedPlayer.name} saiu de ${team.name}.`;
               }
             }
@@ -1434,6 +1551,7 @@ export class PeladaService {
 
           if (!alreadyInTeams && !alreadyInQueue && !alreadyInPool) {
             envelope.waitingQueue.push(playerObj);
+            envelope.lastRotation = null;
             envelope.lastRotationSummary = `${playerObj.name} chegou e entrou no final da fila de próximos.`;
             changedEnvelope = true;
           }
@@ -1527,6 +1645,15 @@ export class PeladaService {
     };
 
     matches.push(newMatch);
+
+    const beforeRotation = JSON.parse(
+      JSON.stringify({
+        teams: envelope.teams,
+        waitingQueue: envelope.waitingQueue,
+        lastLoserPool: envelope.lastLoserPool,
+      })
+    );
+    const summaryBefore = envelope.lastRotationSummary;
 
     // Winner stays + waiting queue + random draw from previous loser pool (supports 'AMBOS' on tie)
     if (
@@ -1769,6 +1896,22 @@ export class PeladaService {
       }
     } else if (winnerHitLimit) {
       envelope.lastRotationSummary = `${winner} atingiu o limite de ${maxWins} ${maxWins === 1 ? 'vitória' : 'vitórias'} seguidas!`;
+    }
+
+    this.assignImprovisedGoalkeepers(envelope);
+    if (envelope.lastRotationSummary !== summaryBefore) {
+      const headline = winnerHitLimit
+        ? `${winner} atingiu o limite de ${maxWins} ${maxWins === 1 ? 'vitória' : 'vitórias'} seguidas e saiu`
+        : winner === 'EMPATE'
+          ? data.leavingTeamName === 'AMBOS'
+            ? `Empate de ${data.scoreA} a ${data.scoreB}: saíram os dois times`
+            : `Empate de ${data.scoreA} a ${data.scoreB}: ${data.leavingTeamName || 'um time'} saiu`
+          : (() => {
+            const winnerTeam = envelope.teams.find((t) => t.name === winner);
+            const streak = winnerTeam?.consecutiveWins || 1;
+            return `${winner} venceu ${Math.max(data.scoreA, data.scoreB)} a ${Math.min(data.scoreA, data.scoreB)} e fica (${streak}ª vitória seguida)`;
+          })();
+      envelope.lastRotation = this.buildRotationRecord(beforeRotation, envelope, headline);
     }
 
     envelope.liveMatch = this.pickNextMatchup(envelope, data.teamAName, data.teamBName, winner);
@@ -2225,7 +2368,9 @@ export class PeladaService {
     envelope.waitingQueue = [...excessField, ...excessGks];
     envelope.lastLoserPool = [];
     envelope.lastRotationSummary = null;
+    envelope.lastRotation = null;
     envelope.liveMatch = null;
+    this.assignImprovisedGoalkeepers(envelope);
 
     await prisma.pelada.update({
       where: { id: peladaId },
@@ -2236,6 +2381,187 @@ export class PeladaService {
     });
 
     return this.getById(peladaId, actorUserId);
+  }
+
+  /**
+   * Ajuste manual durante o jogo (substituicao, imprevisto, troca entre times):
+   * - SWAP: troca dois jogadores de lugar (time, fila, perdedor anterior ou fora);
+   * - MOVE: leva um jogador para um time ou para o fim da fila;
+   * - REMOVE: tira o jogador do jogo (fica fora de times e fila).
+   */
+  async adjustTeams(peladaId: string, actorUserId: string, input: AdjustTeamsInput) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const envelope = this.parseTeamsEnvelope(pelada);
+
+    type Slot = { list: DrawnTeamPlayer[]; index: number; label: string };
+    const locate = (playerId: string): Slot | null => {
+      for (const team of envelope.teams) {
+        const index = team.players.findIndex((p) => p.id === playerId);
+        if (index >= 0) return { list: team.players, index, label: team.name };
+      }
+      const qi = envelope.waitingQueue.findIndex((p) => p.id === playerId);
+      if (qi >= 0) return { list: envelope.waitingQueue, index: qi, label: 'fila' };
+      const pi = envelope.lastLoserPool.findIndex((p) => p.id === playerId);
+      if (pi >= 0) return { list: envelope.lastLoserPool, index: pi, label: 'fila' };
+      return null;
+    };
+    const loadOutside = async (playerId: string): Promise<DrawnTeamPlayer> => {
+      const record = await prisma.peladaPlayer.findFirst({
+        where: { id: playerId, peladaId, status: 'CONFIRMED' },
+        include: { user: { select: { name: true, position: true } } },
+      });
+      if (!record) throw this.createHttpError('Jogador não está confirmado nesta pelada', 404);
+      return this.toDrawnPlayer(record);
+    };
+
+    const slotA = locate(input.playerId);
+    const playerA = slotA ? slotA.list[slotA.index] : await loadOutside(input.playerId);
+    let summary = '';
+
+    if (input.action === 'SWAP') {
+      if (!input.otherPlayerId || input.otherPlayerId === input.playerId) {
+        throw this.createHttpError('Escolha outro jogador para a troca', 400);
+      }
+      const slotB = locate(input.otherPlayerId);
+      const playerB = slotB ? slotB.list[slotB.index] : await loadOutside(input.otherPlayerId);
+      if (!slotA && !slotB) {
+        throw this.createHttpError('Pelo menos um dos jogadores precisa estar em um time ou na fila', 400);
+      }
+      if (slotA) slotA.list[slotA.index] = playerB;
+      if (slotB) slotB.list[slotB.index] = playerA;
+      summary = `Troca: ${playerB.name} entrou no lugar de ${playerA.name}${slotA ? ` (${slotA.label})` : ''}.`;
+    } else if (input.action === 'MOVE') {
+      if (!input.to) throw this.createHttpError('Escolha para onde mover o jogador', 400);
+      if (slotA) slotA.list.splice(slotA.index, 1);
+      if (input.to === 'QUEUE') {
+        envelope.waitingQueue.push(playerA);
+        summary = `${playerA.name} foi para o fim da fila.`;
+      } else {
+        const team = envelope.teams.find((t) => t.name === input.to);
+        if (!team) throw this.createHttpError('Time não encontrado', 404);
+        team.players.push(playerA);
+        summary = `${playerA.name} entrou no ${team.name}.`;
+      }
+    } else {
+      if (!slotA) throw this.createHttpError('Jogador não está em nenhum time nem na fila', 400);
+      slotA.list.splice(slotA.index, 1);
+      summary = `${playerA.name} saiu do jogo.`;
+    }
+
+    // goleiro "de verdade" que entrou no time cancela o improviso; time que perdeu o goleiro ganha um
+    envelope.teams.forEach((t) => {
+      if (t.players.some((p) => p.isGoalkeeper)) t.players.forEach((p) => delete p.improvisedGoalkeeper);
+    });
+    this.assignImprovisedGoalkeepers(envelope);
+    envelope.lastRotation = null;
+    envelope.lastRotationSummary = summary;
+
+    await prisma.pelada.update({
+      where: { id: peladaId },
+      data: { teamsJson: JSON.stringify(envelope) },
+    });
+
+    return this.getById(peladaId, actorUserId);
+  }
+
+  /**
+   * Ranking da pelada no geral (todas as edicoes da serie) e da edicao pedida.
+   * Agrupa por usuario (ou por nome, para convidados).
+   */
+  async getRanking(peladaId: string, currentUserId: string) {
+    const pelada = await prisma.pelada.findUnique({
+      where: { id: peladaId },
+      select: { id: true, seriesId: true },
+    });
+    if (!pelada) throw this.createHttpError('Pelada nao encontrada', 404);
+
+    const seriesId = pelada.seriesId || pelada.id;
+    const editions = await prisma.pelada.findMany({
+      where: { OR: [{ id: seriesId }, { seriesId }] },
+      select: {
+        id: true,
+        status: true,
+        players: {
+          where: { status: 'CONFIRMED' },
+          include: { user: { select: { id: true, name: true, photoUrl: true } } },
+        },
+      },
+    });
+
+    const isMember = editions.some((e) => e.players.some((p: any) => p.userId === currentUserId));
+    if (!isMember) {
+      const anyMember = await prisma.peladaPlayer.findFirst({
+        where: { peladaId: { in: editions.map((e) => e.id) }, userId: currentUserId },
+      });
+      if (!anyMember) throw this.createHttpError('Você não participa desta pelada', 403);
+    }
+
+    type Entry = {
+      key: string;
+      name: string;
+      photoUrl: string | null;
+      userId: string | null;
+      games: number;
+      goals: number;
+      assists: number;
+      wins: number;
+      mvps: number;
+    };
+
+    const keyOf = (p: any) => (p.userId ? `u:${p.userId}` : `g:${normalizeText(p.guestName || 'convidado')}`);
+    const toEntry = (p: any): Entry => ({
+      key: keyOf(p),
+      name: p.user?.name || p.guestName || 'Convidado',
+      photoUrl: p.user?.photoUrl || null,
+      userId: p.userId || null,
+      games: 0,
+      goals: 0,
+      assists: 0,
+      wins: 0,
+      mvps: 0,
+    });
+    const accumulate = (map: Map<string, Entry>, p: any, mvpWinnerId: string | null, played: boolean) => {
+      const key = keyOf(p);
+      const entry = map.get(key) || toEntry(p);
+      if (played) entry.games += 1;
+      entry.goals += p.goals || 0;
+      entry.assists += p.assists || 0;
+      entry.wins += p.wins || 0;
+      if (mvpWinnerId && mvpWinnerId === p.id) entry.mvps += 1;
+      map.set(key, entry);
+    };
+    const sortEntries = (list: Entry[]) =>
+      list
+        .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.wins > 0)
+        .sort(
+          (a, b) =>
+            b.goals - a.goals || b.assists - a.assists || b.mvps - a.mvps || b.wins - a.wins || a.name.localeCompare(b.name)
+        );
+
+    const series = new Map<string, Entry>();
+    let editionEntries: Entry[] = [];
+    let finishedCount = 0;
+    for (const edition of editions) {
+      const played = edition.status !== 'OPEN';
+      if (edition.status === 'FINISHED') finishedCount += 1;
+      const votes = this.buildVoteRanking(
+        edition.players.map((p: any) => ({ ...p, displayName: p.user?.name || p.guestName })),
+        'votedMvpForId'
+      );
+      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      const editionMap = new Map<string, Entry>();
+      for (const p of edition.players) {
+        accumulate(series, p, mvpWinnerId, played);
+        if (edition.id === peladaId) accumulate(editionMap, p, mvpWinnerId, true);
+      }
+      if (edition.id === peladaId) editionEntries = sortEntries(Array.from(editionMap.values()));
+    }
+
+    return {
+      editionsCount: finishedCount,
+      edition: editionEntries,
+      series: sortEntries(Array.from(series.values())),
+    };
   }
 
   async setManualTeams(peladaId: string, actorUserId: string, input: SetManualTeamsInput) {
@@ -2289,7 +2615,9 @@ export class PeladaService {
     envelope.waitingQueue = unassignedPresent;
     envelope.lastLoserPool = [];
     envelope.lastRotationSummary = null;
+    envelope.lastRotation = null;
     envelope.liveMatch = null;
+    this.assignImprovisedGoalkeepers(envelope);
 
     await prisma.pelada.update({
       where: { id: peladaId },

@@ -71,7 +71,7 @@ export function getMyPaymentChip(p: Pelada): StatusChip | null {
     case 'PENDING':
       return price > 0 ? { label: 'Pix pendente', color: colors.warning, bg: colors.warningSoft } : null;
     case 'WAITING_CONFIRMATION':
-      return { label: 'Pix em análise', color: colors.info, bg: colors.infoSoft };
+      return { label: 'Pix a confirmar', color: colors.info, bg: colors.infoSoft };
     case 'PAID':
       return price > 0 ? { label: 'Pago', color: colors.success, bg: colors.successSoft } : null;
     default:

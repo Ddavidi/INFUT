@@ -34,10 +34,13 @@ Definidas em `mobile/src/constants/theme.ts` (`palettes`). A escolha fica salva 
 Contraste: texto do botão principal (`textInverse`) ≥ 4.5:1 sobre `primary` em todas as paletas; `textMuted` ≥ 4.5:1 sobre `surface`.
 
 ## 4. Organização das telas (Direção A — "Súmula")
-- **Abas principais:** Início · Explorar · Ranking · Perfil. "Criar pelada" é um botão no Início (tela `CreatePelada` na pilha).
-- **Início:** destaque da próxima pelada com a ação do momento (`utils/peladaState.ts › getNextAction`: Confirmar presença → Pagar via Pix → Entrar ao vivo → Votar no MVP → Ver resultado), depois "Minhas peladas" em linhas com data grande e chip de status. No desktop, coluna de Pendências.
-- **Pelada:** topo fixo com nome, botão **Gerenciar** (só organizador, `ActionSheet`), faixa de etapa (`LifecycleStepper`) e abas `UnderlineTabs`: Jogo · Lista · Caixa (só gestão) · Histórico. A ação do momento fica fixa embaixo, ao lado de Compartilhar.
-- **Ao vivo:** placar, cronômetro e botões de gol fixos no topo; abas Partida (lances + **campo com quem está jogando**) · Times e fila · Chamada. O campo (`MatchPitch`) é a assinatura do app e não sai da aba Partida.
+- **Abas principais:** Início · Explorar · Perfil. "Criar pelada" é um botão no Início. Não existe ranking global: o ranking mora dentro de cada pelada.
+- **Início:** campo de código sempre visível, destaque da próxima pelada com a ação do momento (`utils/peladaState.ts › getNextAction`) e "Minhas peladas".
+- **Pelada:** topo fixo com Gerenciar, etapa e abas Jogo · Lista · Caixa (gestão, com contador de Pix a confirmar) · Ranking (esta edição / geral + edições anteriores). A Lista mostra só presença; pagamento aparece apenas no "Seu pagamento" do próprio jogador e no Caixa.
+- **Pagamento:** jogador faz o Pix → "Já fiz o Pix" (WAITING_CONFIRMATION) → organizador confirma em "Para confirmar" (PAID) ou devolve (PENDING).
+- **Times:** cada time tem nome, cor e escudo, definidos em Gerenciar › Regras de jogo e sorteio (`utils/teamColors.ts`; cor padrão deduzida do nome). A cor aparece no placar, nos botões de gol, no campo, nos cartões dos times e na súmula.
+- **Ao vivo:** placar fixo com as cores dos times; abas Partida (lances + **campo com quem está jogando**, jogadores na cor do time) · Times e fila (última rotação visual com fotos, Ajustar times) · Chamada. O campo (`MatchPitch`) é a assinatura do app.
+- **Goleiro:** time sem goleiro ganha um goleiro improvisado sorteado entre os jogadores de linha; as regras de goleiro (só sai para outro goleiro) valem apenas para goleiros de verdade.
 
 ## 5. Como escrever estilos
 ```ts
@@ -46,18 +49,18 @@ const styles = themed(() => StyleSheet.create({ card: { backgroundColor: colors.
 ```
 `themed` recria o StyleSheet quando a paleta muda. Cores usadas direto no JSX (`color={colors.textPrimary}`) também acompanham, porque o `ThemeProvider` remonta as telas ao trocar a paleta (a navegação mantém a tela atual). Não guarde cores em constantes de módulo fora de `themed`.
 
-## 5. Tipografia
+## 6. Tipografia
 - Texto: fonte do sistema (Segoe UI / SF / Roboto).
 - `fonts.display` (Barlow Condensed 600–800, web): placar, cronômetros e marca.
 - Pesos: 800 para títulos e números, 700 para títulos de card, 600 para rótulos, 400/500 para texto.
 - Números de placar, tempo e dinheiro com `tabular-nums`.
 
-## 6. Espaço, raios e toque
+## 7. Espaço, raios e toque
 - Grade de 4/8px (`xs 4`, `sm 8`, `md 16`, `lg 24`, `xl 32`, `xxl 48`).
 - Raios: cards 16, modais 22, botões e campos 12, chips `full`.
 - Alvos de toque com no mínimo 44×44.
 
-## 7. Movimento
+## 8. Movimento
 - Toque: `ScalePressable` (escala 0.975, 90ms).
 - Entrada: `FadeInView` (240ms, sobe 8px; respeita movimento reduzido).
 - Ao vivo: `PulseDot` (1400ms).

@@ -13,7 +13,10 @@ import {
 import { Input } from '../ui/Input';
 import { Button } from '../ui/Button';
 import { Ionicons } from '@expo/vector-icons';
-import { updatePelada, updatePeladaGameConfig } from '../../services/peladaService';
+import { setTeamPhoto, updatePelada, updatePeladaGameConfig } from '../../services/peladaService';
+import { TeamBadge } from './TeamBadge';
+import { getTeamColor, TEAM_COLOR_OPTIONS, needsOutline } from '../../utils/teamColors';
+import { pickSquarePhoto } from '../../utils/imagePicker';
 import { Pelada, PeladaDrawMode, PeladaGameMode } from '../../types';
 import { colors, fonts, spacing, borderRadius, layout, shadows, themed } from '../../constants/theme';
 import { showMessage } from '../../utils/alerts';
@@ -72,6 +75,9 @@ export function PeladaConfigModal({
   const [drawMode, setDrawMode] = useState<PeladaDrawMode>('POSITION');
   const [fixedTeamsCount, setFixedTeamsCount] = useState(3);
   const [maxConsecutiveWins, setMaxConsecutiveWins] = useState<number>(0);
+  const [teamColorList, setTeamColorList] = useState<string[]>([]);
+  const [teamPhotoMap, setTeamPhotoMap] = useState<Record<string, string>>({});
+  const [photoBusyIdx, setPhotoBusyIdx] = useState<number | null>(null);
   const [teamNames, setTeamNames] = useState<string[]>([
     'Time Amarelo',
     'Time Azul',
@@ -113,11 +119,13 @@ export function PeladaConfigModal({
     setDrawMode(cfg.drawMode || 'POSITION');
     setFixedTeamsCount(cfg.fixedTeamsCount || 3);
     setMaxConsecutiveWins(cfg.maxConsecutiveWins || 0);
-    setTeamNames(
+    const initialNames =
       cfg.teamNames && cfg.teamNames.length >= 2
         ? [...cfg.teamNames]
-        : ['Time Amarelo', 'Time Azul', 'Time Vermelho']
-    );
+        : ['Time Amarelo', 'Time Azul', 'Time Vermelho'];
+    setTeamNames(initialNames);
+    setTeamColorList(initialNames.map((n) => getTeamColor(pelada.gameConfig, n)));
+    setTeamPhotoMap({ ...(pelada.gameConfig?.teamPhotos || {}) });
 
     const d = new Date(pelada.dateTime);
     setTitle(pelada.title);
@@ -164,6 +172,54 @@ export function PeladaConfigModal({
     setTeamNames((prev) => ensureTeamNamesLength(count, prev));
   }
 
+  function colorAt(idx: number, name: string): string {
+    return teamColorList[idx] || getTeamColor(pelada.gameConfig, name);
+  }
+
+  function setColorAt(idx: number, hex: string) {
+    setTeamColorList((prev) => {
+      const next = [...prev];
+      while (next.length <= idx) next.push('');
+      next[idx] = hex;
+      return next;
+    });
+  }
+
+  async function handlePickTeamPhoto(idx: number, name: string) {
+    const teamName = name.trim() || `Time ${idx + 1}`;
+    const dataUrl = await pickSquarePhoto(256);
+    if (!dataUrl) return;
+    setPhotoBusyIdx(idx);
+    try {
+      const updated = await setTeamPhoto(pelada.id, teamName, dataUrl);
+      setTeamPhotoMap((prev) => ({ ...prev, [teamName]: dataUrl }));
+      onSaved(updated);
+    } catch (error: any) {
+      showMessage('Erro', error.response?.data?.error || 'Não foi possível salvar a foto do time.');
+    } finally {
+      setPhotoBusyIdx(null);
+    }
+  }
+
+  async function handleRemoveTeamPhoto(idx: number, name: string) {
+    const teamName = name.trim() || `Time ${idx + 1}`;
+    if (!teamPhotoMap[teamName]) return;
+    setPhotoBusyIdx(idx);
+    try {
+      const updated = await setTeamPhoto(pelada.id, teamName, null);
+      setTeamPhotoMap((prev) => {
+        const next = { ...prev };
+        delete next[teamName];
+        return next;
+      });
+      onSaved(updated);
+    } catch (error: any) {
+      showMessage('Erro', error.response?.data?.error || 'Não foi possível remover a foto.');
+    } finally {
+      setPhotoBusyIdx(null);
+    }
+  }
+
   async function handleSaveRules() {
     const parsedMinutes = Math.max(1, Math.min(120, parseInt(matchDurationMinutes, 10) || 10));
     const parsedPerTeam = Math.max(1, Math.min(20, parseInt(playersPerTeam, 10) || 5));
@@ -181,6 +237,9 @@ export function PeladaConfigModal({
         fixedTeamsCount: gameMode === 'FIXED_TEAMS' ? fixedTeamsCount : 2,
         teamNames: finalNames,
         maxConsecutiveWins,
+        teamColors: Object.fromEntries(
+          finalNames.map((n, idx) => [n, teamColorList[idx] || getTeamColor(pelada.gameConfig, n)])
+        ),
       });
       onSaved(updated);
       onClose();
@@ -494,12 +553,32 @@ export function PeladaConfigModal({
 
                 {/* Team Names */}
                 <View style={styles.block}>
-                  <Text style={styles.blockTitle}>
-                    Nomes / Cores dos {displayedTeamCount} times em disputa
+                  <Text style={styles.blockTitle}>Times: nome, cor e escudo</Text>
+                  <Text style={styles.blockSubtitle}>
+                    A cor aparece no placar e nos jogadores em campo. Toque no escudo para colocar uma foto; segure para remover.
                   </Text>
                   {visibleNames.map((tName, idx) => (
-                    <View key={idx} style={styles.teamNameRow}>
-                      <Text style={styles.teamIdx}>{idx + 1}.</Text>
+                    <View key={idx} style={styles.teamEditor}>
+                    <View style={styles.teamNameRow}>
+                      <TouchableOpacity
+                        onPress={() => handlePickTeamPhoto(idx, tName)}
+                        onLongPress={() => handleRemoveTeamPhoto(idx, tName)}
+                        disabled={photoBusyIdx !== null}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Escolher foto do ${tName || `time ${idx + 1}`}`}
+                        accessibilityHint="Segure para remover a foto"
+                        style={{ opacity: photoBusyIdx === idx ? 0.5 : 1 }}
+                      >
+                        <TeamBadge
+                          name={tName || `Time ${idx + 1}`}
+                          color={colorAt(idx, tName)}
+                          photoUrl={teamPhotoMap[tName.trim()]}
+                          size={44}
+                        />
+                        <View style={styles.badgeCamera}>
+                          <Ionicons name="camera" size={11} color={colors.textPrimary} />
+                        </View>
+                      </TouchableOpacity>
                       <TextInput
                         style={styles.teamNameInput}
                         value={tName}
@@ -514,6 +593,30 @@ export function PeladaConfigModal({
                         maxLength={30}
                         placeholderTextColor={colors.textMuted}
                       />
+                    </View>
+                    <View style={styles.swatchRow} accessibilityRole="radiogroup" accessibilityLabel={`Cor do ${tName}`}>
+                      {TEAM_COLOR_OPTIONS.map((opt) => {
+                        const selected = colorAt(idx, tName).toLowerCase() === opt.hex.toLowerCase();
+                        return (
+                          <TouchableOpacity
+                            key={opt.hex}
+                            onPress={() => setColorAt(idx, opt.hex)}
+                            style={[styles.swatchHit, selected && { borderColor: colors.textPrimary }]}
+                            accessibilityRole="radio"
+                            accessibilityState={{ checked: selected }}
+                            accessibilityLabel={opt.label}
+                          >
+                            <View
+                              style={[
+                                styles.swatch,
+                                { backgroundColor: opt.hex },
+                                needsOutline(opt.hex) && { borderWidth: 1, borderColor: colors.borderStrong },
+                              ]}
+                            />
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                     </View>
                   ))}
                 </View>
@@ -911,6 +1014,51 @@ const styles = themed(() => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  teamEditor: {
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderLight,
+  },
+  blockSubtitle: {
+    color: colors.textSecondary,
+    fontSize: fonts.sizes.xs,
+    lineHeight: 18,
+    marginBottom: spacing.xs,
+  },
+  badgeCamera: {
+    position: 'absolute',
+    right: -4,
+    bottom: -4,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingLeft: 52,
+  },
+  swatchHit: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swatch: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
   },
   teamIdx: {
     color: colors.textMuted,

@@ -191,7 +191,6 @@ export function FeedScreen({ navigation }: Props) {
   const [peladas, setPeladas] = useState<Pelada[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [showCodeEntry, setShowCodeEntry] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
@@ -275,7 +274,6 @@ export function FeedScreen({ navigation }: Props) {
     try {
       const pelada = await joinPeladaByCode(code);
       setInviteCode('');
-      setShowCodeEntry(false);
       await loadPeladas();
       navigation.navigate('PeladaDetails', { peladaId: pelada.id });
     } catch (error: any) {
@@ -338,15 +336,6 @@ export function FeedScreen({ navigation }: Props) {
             <Ionicons name="download-outline" size={19} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
-        <TouchableOpacity
-          style={[styles.iconBtn, showCodeEntry && styles.iconBtnActive]}
-          onPress={() => setShowCodeEntry((v) => !v)}
-          accessibilityRole="button"
-          accessibilityLabel="Entrar com código de convite"
-          accessibilityState={{ expanded: showCodeEntry }}
-        >
-          <Ionicons name="ticket-outline" size={19} color={colors.textPrimary} />
-        </TouchableOpacity>
         <ScalePressable
           style={styles.createBtn}
           onPress={() => navigation.navigate('CreatePelada')}
@@ -360,18 +349,18 @@ export function FeedScreen({ navigation }: Props) {
     </View>
   );
 
-  const codeEntry = showCodeEntry ? (
-    <FadeInView style={styles.joinBar}>
+  const codeEntry = (
+    <View style={styles.joinBar}>
+      <Ionicons name="ticket-outline" size={18} color={colors.textMuted} style={{ marginLeft: 8 }} />
       <TextInput
         style={styles.joinInput}
-        placeholder="Código de convite (ex: QUINTA)"
+        placeholder="Tem um código? Ex: QUINTA"
         placeholderTextColor={colors.textMuted}
         value={inviteCode}
         onChangeText={(v) => setInviteCode(maskInviteCode(v))}
         maxLength={12}
         autoCapitalize="characters"
         autoCorrect={false}
-        autoFocus
         returnKeyType="go"
         onSubmitEditing={handleJoinByCode}
         accessibilityLabel="Código de convite da pelada"
@@ -389,8 +378,8 @@ export function FeedScreen({ navigation }: Props) {
           <Text style={styles.joinButtonText}>Entrar</Text>
         )}
       </ScalePressable>
-    </FadeInView>
-  ) : null;
+    </View>
+  );
 
   const featuredBlock = featured ? (
     <FadeInView>

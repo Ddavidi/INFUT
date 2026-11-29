@@ -378,4 +378,22 @@ export class PeladaController {
       next(error);
     }
   }
+
+  async adjustTeams(req: Request, res: Response, next: NextFunction) {
+    try {
+      const pelada = await peladaService.adjustTeams(String(req.params.id), req.user!.userId, req.body);
+      res.status(200).json(pelada);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async getRanking(req: Request, res: Response, next: NextFunction) {
+    try {
+      const ranking = await peladaService.getRanking(String(req.params.id), req.user!.userId);
+      res.status(200).json(ranking);
+    } catch (error) {
+      next(error);
+    }
+  }
 }

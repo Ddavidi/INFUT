@@ -11,6 +11,7 @@ import {
   PeladaGameMode,
   PeladaLifecycleStatus,
   PeladaVotingStatus,
+  PeladaRanking,
 } from '../types';
 
 export async function createPelada(data: CreatePeladaInput): Promise<Pelada> {
@@ -259,5 +260,22 @@ export async function setTeamPhoto(
   photoUrl: string | null
 ): Promise<Pelada> {
   const response = await api.put(`/peladas/${peladaId}/team-photo`, { teamName, photoUrl });
+  return response.data;
+}
+
+export type AdjustTeamsAction =
+  | { action: 'SWAP'; playerId: string; otherPlayerId: string }
+  | { action: 'MOVE'; playerId: string; to: string }
+  | { action: 'REMOVE'; playerId: string };
+
+/** Ajuste manual dos times durante o jogo (troca, mover para time/fila, tirar do jogo) */
+export async function adjustPeladaTeams(peladaId: string, input: AdjustTeamsAction): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/teams/adjust`, input);
+  return response.data;
+}
+
+/** Ranking da edicao e da pelada no geral (todas as edicoes da serie) */
+export async function getPeladaRanking(peladaId: string): Promise<PeladaRanking> {
+  const response = await api.get(`/peladas/${peladaId}/ranking`);
   return response.data;
 }

@@ -77,6 +77,7 @@ export interface PeladaGameConfig {
   teamNames: string[];
   maxConsecutiveWins?: number;
   teamPhotos?: Record<string, string>;
+  teamColors?: Record<string, string>;
 }
 
 export interface LiveGoalEvent {
@@ -140,6 +141,38 @@ export interface DrawnTeamPlayer {
   name: string;
   position: string | null;
   isGoalkeeper: boolean;
+  /** jogador de linha no gol porque o time nao tem goleiro */
+  improvisedGoalkeeper?: boolean;
+}
+
+export type RotationSource = 'QUEUE' | 'POOL' | 'TEAM' | 'OUTSIDE';
+
+export interface RotationRecord {
+  headline: string;
+  at: string;
+  teams: {
+    name: string;
+    entered: { id: string; name: string; source: RotationSource; goalkeeper: boolean }[];
+    left: { id: string; name: string }[];
+  }[];
+}
+
+export interface PeladaRankingEntry {
+  key: string;
+  name: string;
+  photoUrl: string | null;
+  userId: string | null;
+  games: number;
+  goals: number;
+  assists: number;
+  wins: number;
+  mvps: number;
+}
+
+export interface PeladaRanking {
+  editionsCount: number;
+  edition: PeladaRankingEntry[];
+  series: PeladaRankingEntry[];
 }
 
 export interface DrawnTeam {
@@ -251,6 +284,7 @@ export interface Pelada {
   waitingQueue?: DrawnTeamPlayer[];
   lastLoserPool?: DrawnTeamPlayer[];
   lastRotationSummary?: string | null;
+  lastRotation?: RotationRecord | null;
   gameConfig?: PeladaGameConfig;
   votingStatus?: PeladaVotingStatus;
   votesCastCount?: number;

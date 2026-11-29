@@ -6,6 +6,8 @@ import { View, Text, StyleSheet, LayoutChangeEvent } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Avatar } from '../ui/Avatar';
 import { DrawnTeam, DrawnTeamPlayer, LiveGoalEvent } from '../../types';
+import { TeamBadge } from './TeamBadge';
+import { textOnColor } from '../../utils/teamColors';
 
 const GRASS = '#3F9B4F';
 const GRASS_DARK = '#388C47';
@@ -80,9 +82,22 @@ interface MatchPitchProps {
   events: LiveGoalEvent[];
   photoByPlayerId: Record<string, string | null | undefined>;
   teamPhotos?: Record<string, string>;
+  /** cor de cada time (jogadores aparecem na cor do time) */
+  teamAColor: string;
+  teamBColor: string;
 }
 
-export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }: MatchPitchProps) {
+const isInGoal = (p: DrawnTeamPlayer) => p.isGoalkeeper || Boolean(p.improvisedGoalkeeper);
+
+export function MatchPitch({
+  teamA,
+  teamB,
+  events,
+  photoByPlayerId,
+  teamPhotos,
+  teamAColor,
+  teamBColor,
+}: MatchPitchProps) {
   const [width, setWidth] = useState(0);
 
   const statsById = useMemo(() => {
@@ -103,7 +118,7 @@ export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }
   const height = width > 0 ? Math.round(width * 1.45) : 0;
   const avatarSize = width > 0 ? Math.max(30, Math.min(46, Math.round(width / 10))) : 40;
 
-  function renderPlayer(p: DrawnTeamPlayer) {
+  function renderPlayer(p: DrawnTeamPlayer, color: string) {
     const stats = statsById[p.id];
     return (
       <View key={p.id} style={[styles.playerSlot, { width: Math.max(64, avatarSize + 30) }]}>
@@ -113,8 +128,20 @@ export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }
             photoUrl={photoByPlayerId[p.id]}
             size={avatarSize}
             rounded
-            borderColor={p.isGoalkeeper ? '#FACC15' : 'rgba(255,255,255,0.9)'}
+            backgroundColor={color}
+            textColor={textOnColor(color)}
+            borderColor={color}
+            borderWidth={3}
           />
+          {isInGoal(p) ? (
+            <View
+              style={[styles.badge, styles.gkBadge]}
+              accessibilityLabel={p.isGoalkeeper ? 'Goleiro' : 'Goleiro improvisado'}
+            >
+              <MaterialCommunityIcons name="hand-back-right" size={11} color="#111" />
+              {!p.isGoalkeeper ? <Text style={styles.badgeCount}>imp.</Text> : null}
+            </View>
+          ) : null}
           {stats?.goals ? (
             <View style={[styles.badge, styles.goalBadge]} accessibilityLabel={`${stats.goals} gol(s)`}>
               <Ionicons name="football" size={13} color="#111" />
@@ -132,23 +159,22 @@ export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }
           ) : null}
         </View>
         <Text style={styles.playerName} numberOfLines={1}>
-          {p.isGoalkeeper ? '🧤 ' : ''}
           {shortName(p.name)}
         </Text>
       </View>
     );
   }
 
-  function renderHalf(team: DrawnTeam, side: 'top' | 'bottom') {
-    const gks = team.players.filter((p) => p.isGoalkeeper);
-    const field = team.players.filter((p) => !p.isGoalkeeper);
+  function renderHalf(team: DrawnTeam, side: 'top' | 'bottom', color: string) {
+    const gks = team.players.filter(isInGoal);
+    const field = team.players.filter((p) => !isInGoal(p));
     const rows = [gks, ...buildFormationRows(field)].filter((r) => r.length > 0);
     const ordered = side === 'top' ? rows : [...rows].reverse();
     return (
       <View style={styles.half}>
         {ordered.map((row, idx) => (
           <View key={`${side}-${idx}`} style={styles.row}>
-            {row.map(renderPlayer)}
+            {row.map((p) => renderPlayer(p, color))}
           </View>
         ))}
       </View>
@@ -157,7 +183,7 @@ export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }
 
   return (
     <View style={styles.wrapper}>
-      <TeamHeader team={teamA} photo={teamPhotos?.[teamA.name]} />
+      <TeamHeader team={teamA} photo={teamPhotos?.[teamA.name]} color={teamAColor} />
       <View
         style={[styles.pitch, height ? { height } : { aspectRatio: 1 / 1.45 }]}
         onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
@@ -178,12 +204,12 @@ export function MatchPitch({ teamA, teamB, events, photoByPlayerId, teamPhotos }
 
         {width > 0 ? (
           <View style={styles.teamsLayer}>
-            {renderHalf(teamA, 'top')}
-            {renderHalf(teamB, 'bottom')}
+            {renderHalf(teamA, 'top', teamAColor)}
+            {renderHalf(teamB, 'bottom', teamBColor)}
           </View>
         ) : null}
       </View>
-      <TeamHeader team={teamB} photo={teamPhotos?.[teamB.name]} />
+      <TeamHeader team={teamB} photo={teamPhotos?.[teamB.name]} color={teamBColor} />
     </View>
   );
 }
@@ -195,10 +221,10 @@ function shortName(name: string): string {
   return `${parts[0]} ${last.length > 1 ? `${last[0]}.` : last}`;
 }
 
-function TeamHeader({ team, photo }: { team: DrawnTeam; photo?: string }) {
+function TeamHeader({ team, photo, color }: { team: DrawnTeam; photo?: string; color: string }) {
   return (
     <View style={styles.teamHeader}>
-      <Avatar name={team.name.replace(/^time\s+/i, '')} photoUrl={photo} size={24} rounded />
+      <TeamBadge name={team.name} photoUrl={photo} color={color} size={26} />
       <Text style={styles.teamHeaderText} numberOfLines={1}>
         {team.name}
       </Text>
@@ -310,6 +336,11 @@ const styles = StyleSheet.create({
   assistBadge: {
     left: -8,
     bottom: -4,
+  },
+  gkBadge: {
+    left: -8,
+    top: -6,
+    paddingHorizontal: 4,
   },
   badgeCount: {
     fontSize: 10,
