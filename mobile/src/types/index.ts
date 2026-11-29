@@ -371,6 +371,8 @@ export interface Pelada {
   votingStatus?: PeladaVotingStatus;
   /** quando a votacao fecha sozinha (automacao), se estiver aberta */
   votingClosesAt?: string | null;
+  /** Selecao da pelada (escalacao votada no pos-jogo) */
+  lineup?: PeladaLineup;
   votesCastCount?: number;
   eligibleVotersCount?: number;
   matches: MatchRecord[];
@@ -417,4 +419,27 @@ export interface UpdateProfileInput {
   instagram?: string | null;
   favoriteTeam?: string | null;
   idol?: string | null;
+}
+
+
+export interface LineupPickResult {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  votes: number;
+  goals: number;
+  assists: number;
+  wins: number;
+}
+
+export interface PeladaLineup {
+  /** jogadores de linha da selecao */
+  size: number;
+  /** jogadores por linha do campo, da defesa ao ataque */
+  formation: number[];
+  /** quantas pessoas ja montaram */
+  votesCount: number;
+  myVote: { goalkeeperId: string | null; lineIds: string[] } | null;
+  /** resultado (so depois de fechar a votacao) */
+  teamOfTheDay: { voters: number; goalkeeper: LineupPickResult | null; line: LineupPickResult[] } | null;
 }

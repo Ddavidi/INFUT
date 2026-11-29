@@ -166,6 +166,14 @@ export class PeladaController {
     }
   }
 
+  async voteLineup(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.voteLineup(String(req.params.id), req.user!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async voteMvp(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.userId;

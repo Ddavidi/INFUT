@@ -299,3 +299,105 @@ export function balanceBySkill<T>(
   }
   return { teams, totals: totals.map((t) => Math.round(t * 100) / 100) };
 }
+
+// ---------------- Selecao da pelada (escalacao votada) ----------------
+
+export interface LineupVote {
+  goalkeeperId: string | null;
+  lineIds: string[];
+}
+
+export interface LineupCandidate {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+  goals: number;
+  assists: number;
+  wins: number;
+  ownGoals: number;
+  mvpVotes: number;
+}
+
+export interface LineupPick extends LineupCandidate {
+  votes: number;
+}
+
+/** Quantos jogadores de linha a selecao tem (o da pelada, entre 3 e 10). */
+export function lineupSizeFor(playersPerTeam: number | null | undefined): number {
+  const n = Number(playersPerTeam) || 5;
+  return Math.min(10, Math.max(3, n));
+}
+
+/** Linhas do campo (da defesa para o ataque) para N jogadores de linha. */
+export function lineupFormation(lineSize: number): number[] {
+  const table: Record<number, number[]> = {
+    3: [1, 2],
+    4: [2, 2],
+    5: [2, 1, 2],
+    6: [2, 2, 2],
+    7: [3, 2, 2],
+    8: [3, 3, 2],
+    9: [4, 3, 2],
+    10: [4, 3, 3],
+  };
+  return table[lineupSizeFor(lineSize)];
+}
+
+export function parseLineupVote(raw: string | null | undefined): LineupVote | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    if (!v || !Array.isArray(v.lineIds)) return null;
+    return {
+      goalkeeperId: typeof v.goalkeeperId === 'string' ? v.goalkeeperId : null,
+      lineIds: v.lineIds.filter((x: unknown) => typeof x === 'string'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Desempate pelas estatisticas do dia: gols, assistencias, vitorias, votos de MVP, menos gols contra, nome. */
+export function compareByStats(a: LineupCandidate, b: LineupCandidate): number {
+  return (
+    b.goals - a.goals ||
+    b.assists - a.assists ||
+    b.wins - a.wins ||
+    b.mvpVotes - a.mvpVotes ||
+    a.ownGoals - b.ownGoals ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+/**
+ * Selecao da pelada: o goleiro mais votado no gol e os N mais votados na linha.
+ * Empate de votos se resolve pelas estatisticas. So entra quem recebeu voto.
+ */
+export function buildTeamOfTheDay(votes: LineupVote[], candidates: LineupCandidate[], lineSize: number) {
+  const byId = new Map(candidates.map((c) => [c.id, c]));
+  const gk = new Map<string, number>();
+  const line = new Map<string, number>();
+  let voters = 0;
+  for (const v of votes) {
+    let counted = false;
+    if (v.goalkeeperId && byId.has(v.goalkeeperId)) {
+      gk.set(v.goalkeeperId, (gk.get(v.goalkeeperId) || 0) + 1);
+      counted = true;
+    }
+    for (const id of new Set(v.lineIds)) {
+      if (!byId.has(id) || id === v.goalkeeperId) continue;
+      line.set(id, (line.get(id) || 0) + 1);
+      counted = true;
+    }
+    if (counted) voters++;
+  }
+  const rank = (map: Map<string, number>, exclude: Set<string>) =>
+    Array.from(map.entries())
+      .filter(([id]) => !exclude.has(id))
+      .map(([id, n]) => ({ ...byId.get(id)!, votes: n }))
+      .sort((a, b) => b.votes - a.votes || compareByStats(a, b));
+
+  const goalkeeper: LineupPick | null = rank(gk, new Set())[0] || null;
+  const lineup: LineupPick[] = rank(line, new Set(goalkeeper ? [goalkeeper.id] : [])).slice(0, lineupSizeFor(lineSize));
+  return { voters, goalkeeper, line: lineup };
+}

@@ -197,6 +197,15 @@ export async function recordPeladaMatch(
   return response.data;
 }
 
+/** Envia a selecao da pelada (goleiro + jogadores de linha) */
+export async function voteLineup(
+  peladaId: string,
+  vote: { goalkeeperId: string; lineIds: string[] }
+): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/vote-lineup`, vote);
+  return response.data;
+}
+
 export async function voteMvp(
   peladaId: string,
   targetPlayerId: string

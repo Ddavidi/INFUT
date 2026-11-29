@@ -91,6 +91,8 @@ model PeladaPlayer {
   ownGoals             Int      @default(0) @map("own_goals")
   wins                 Int      @default(0)
   votedMvpForId        String?  @map("voted_mvp_for_id")
+  /// Selecao da pelada votada por este jogador (JSON: goleiro + linha)
+  lineupVote           String?  @map("lineup_vote")
   votedGoalkeeperForId String?  @map("voted_goalkeeper_for_id")
   joinedAt             DateTime @default(now()) @map("joined_at")
   updatedAt            DateTime @updatedAt @map("updated_at")

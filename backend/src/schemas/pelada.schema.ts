@@ -141,6 +141,11 @@ export const teamPhotoSchema = z.object({
     .nullable(),
 });
 
+export const voteLineupSchema = z.object({
+  goalkeeperId: z.string().min(1, 'Escolha o goleiro'),
+  lineIds: z.array(z.string().min(1)).min(1).max(10),
+});
+
 export const skillRatingSchema = z.object({
   playerKey: z.string().regex(/^(u|g):.{1,120}$/),
   rating: z.number().int().min(1).max(5).nullable(),

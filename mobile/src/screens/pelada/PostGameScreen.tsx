@@ -15,6 +15,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppStackParamList } from '../../navigation';
 import {
+  voteLineup,
   getPeladaById,
   startNextPeladaCycle,
   updatePeladaStatus,
@@ -34,6 +35,8 @@ import { Avatar } from '../../components/ui/Avatar';
 import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { SummaryCardModal } from '../../components/pelada/SummaryCardModal';
+import { LineupPitch } from '../../components/pelada/LineupPitch';
+import { LineupVoteModal } from '../../components/pelada/LineupVoteModal';
 import { buildDaySummary } from '../../utils/daySummary';
 import { canMakeSummaryImage } from '../../utils/summaryCard';
 
@@ -50,6 +53,8 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
+  const [lineupOpen, setLineupOpen] = useState(false);
+  const [lineupSaving, setLineupSaving] = useState(false);
   const closeCard = useCallback(() => setCardOpen(false), []);
   // so recalcula ao abrir o card, para a previa nao piscar a cada sincronizacao
   const daySummary = useMemo(
@@ -319,6 +324,97 @@ export function PostGameScreen({ navigation, route }: Props) {
   const mvp = !isVotingOpen && pelada.mvpRanking.length > 0 ? pelada.mvpRanking[0] : null;
   const mvpPlayer = mvp ? allConfirmed.find((p) => p.id === mvp.playerId) : null;
 
+  // ===== Selecao da pelada =====
+  const lineup = pelada.lineup;
+  const canVoteLineup = Boolean(
+    pelada.myPlayer && pelada.myStatus === 'CONFIRMED' && pelada.myPlayer.attendanceStatus !== 'NO_SHOW'
+  );
+  const lineupCandidates = allConfirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW');
+  const slotOf = (id: string | null | undefined) => {
+    const p = id ? allConfirmed.find((x) => x.id === id) : null;
+    return p ? { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null } : null;
+  };
+
+  async function handleSubmitLineup(vote: { goalkeeperId: string; lineIds: string[] }) {
+    if (!pelada) return;
+    setLineupSaving(true);
+    try {
+      setPelada(await voteLineup(pelada.id, vote));
+      setLineupOpen(false);
+      showMessage('Seleção enviada', 'Sua seleção foi registrada. O resultado sai junto com o MVP.');
+    } catch (error: any) {
+      showMessage('Seleção', error.response?.data?.error || 'Não foi possível enviar agora.');
+    } finally {
+      setLineupSaving(false);
+    }
+  }
+
+  const team = lineup?.teamOfTheDay;
+  // no resultado, os mais votados ficam no ataque
+  const resultLine = team ? [...team.line].reverse() : [];
+  const lineupCard = lineup ? (
+    isVotingOpen ? (
+      <View style={styles.pgCard}>
+        <View style={styles.pgHeadRow}>
+          <Ionicons name="shirt-outline" size={18} color={colors.primary} />
+          <Text style={styles.pgTitle}>Seleção da pelada</Text>
+          <Text style={styles.pgMeta}>
+            {lineup.votesCount} {lineup.votesCount === 1 ? 'montou' : 'montaram'}
+          </Text>
+        </View>
+        <Text style={styles.pgText}>
+          Monte o time com os melhores de hoje: 1 goleiro e {lineup.size} na linha. O resultado sai junto com o MVP.
+        </Text>
+        {lineup.myVote ? (
+          <LineupPitch
+            formation={lineup.formation}
+            goalkeeper={slotOf(lineup.myVote.goalkeeperId)}
+            line={Array.from({ length: lineup.size }, (_, i) => slotOf(lineup.myVote!.lineIds[i]))}
+          />
+        ) : null}
+        {canVoteLineup ? (
+          <TouchableOpacity
+            style={lineup.myVote ? styles.pgSecondaryBtn : styles.pgPrimaryBtn}
+            onPress={() => setLineupOpen(true)}
+            accessibilityRole="button"
+          >
+            <Text style={lineup.myVote ? styles.pgSecondaryText : styles.pgPrimaryText}>
+              {lineup.myVote ? 'Editar minha seleção' : 'Montar minha seleção'}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
+        <LineupVoteModal
+          visible={lineupOpen}
+          formation={lineup.formation}
+          candidates={lineupCandidates}
+          initial={lineup.myVote}
+          saving={lineupSaving}
+          onClose={() => setLineupOpen(false)}
+          onSubmit={handleSubmitLineup}
+        />
+      </View>
+    ) : team && (team.goalkeeper || team.line.length > 0) ? (
+      <View style={styles.pgCard}>
+        <View style={styles.pgHeadRow}>
+          <Ionicons name="shirt" size={18} color={colors.gold} />
+          <Text style={styles.pgTitle}>Seleção da pelada</Text>
+          <Text style={styles.pgMeta}>
+            {team.voters} {team.voters === 1 ? 'voto' : 'votos'}
+          </Text>
+        </View>
+        <LineupPitch
+          formation={lineup.formation}
+          goalkeeper={team.goalkeeper}
+          line={Array.from({ length: lineup.size }, (_, i) => resultLine[i] || null)}
+          showVotes
+        />
+        <Text style={styles.pgAutoCloseText}>
+          O número é quantos votos cada um teve. Empate decidido por gols, assistências e vitórias.
+        </Text>
+      </View>
+    ) : null
+  ) : null;
+
   const mvpColumn = (
     <>
       {isVotingOpen ? (
@@ -541,6 +637,7 @@ export function PostGameScreen({ navigation, route }: Props) {
           onClose={closeCard}
         />
       </View>
+      {lineupCard}
     </>
   );
 

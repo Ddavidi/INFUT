@@ -12,6 +12,10 @@ import {
 import {
   balanceBySkill,
   buildMonthlyCash,
+  buildTeamOfTheDay,
+  lineupFormation,
+  lineupSizeFor,
+  parseLineupVote,
   buildSeasonAwards,
   CashEdition,
   combinedSkill,
@@ -605,6 +609,31 @@ export class PeladaService {
 
     const isVotingClosed = envelope.votingStatus === 'CLOSED';
     const mvpRanking = isVotingClosed ? this.buildVoteRanking(players, 'votedMvpForId') : [];
+
+    // Selecao da pelada: votos ficam secretos ate fechar a votacao
+    const lineupSize = lineupSizeFor(envelope.config.playersPerTeam || pelada.playersPerTeam);
+    const lineupVotes = eligibleVoters.map((p: any) => parseLineupVote(p.lineupVote)).filter(Boolean) as any[];
+    const myLineupVote = myPlayer ? parseLineupVote(myPlayer.lineupVote) : null;
+    let teamOfTheDay: any = null;
+    if (isVotingClosed && lineupVotes.length > 0) {
+      const mvpVotesById: Record<string, number> = {};
+      for (const p of players) if (p.votedMvpForId) mvpVotesById[p.votedMvpForId] = (mvpVotesById[p.votedMvpForId] || 0) + 1;
+      teamOfTheDay = buildTeamOfTheDay(
+        lineupVotes,
+        confirmedPlayers.map((p: any) => ({
+          id: p.id,
+          name: p.displayName,
+          photoUrl: p.user?.photoUrl || null,
+          goals: p.goals || 0,
+          assists: p.assists || 0,
+          wins: p.wins || 0,
+          ownGoals: p.ownGoals || 0,
+          mvpVotes: mvpVotesById[p.id] || 0,
+        })),
+        lineupSize
+      );
+    }
+    for (const p of players) delete p.lineupVote;
     const goalkeeperRanking = isVotingClosed
       ? this.buildVoteRanking(players, 'votedGoalkeeperForId')
       : [];
@@ -667,6 +696,13 @@ export class PeladaService {
       financialSummary,
       mvpRanking,
       goalkeeperRanking,
+      lineup: {
+        size: lineupSize,
+        formation: lineupFormation(lineupSize),
+        votesCount: lineupVotes.length,
+        myVote: myLineupVote,
+        teamOfTheDay,
+      },
     };
   }
 
@@ -2544,6 +2580,51 @@ export class PeladaService {
     return this.getById(peladaId, voterUserId);
   }
 
+  /** Salva a selecao da pelada montada pelo jogador (goleiro + jogadores de linha). */
+  async voteLineup(peladaId: string, voterUserId: string, input: { goalkeeperId: string; lineIds: string[] }) {
+    const pelada: any = await this.ensurePeladaExists(peladaId);
+    if (pelada.status !== 'FINISHED') {
+      throw this.createHttpError('A seleção abre quando a pelada for encerrada.', 400);
+    }
+    const envelope = this.parseTeamsEnvelope(pelada);
+    if (envelope.votingStatus === 'CLOSED') {
+      throw this.createHttpError('A votação desta pelada já foi encerrada.', 400);
+    }
+    const voter = await prisma.peladaPlayer.findUnique({
+      where: { peladaId_userId: { peladaId, userId: voterUserId } },
+    });
+    if (!voter || voter.status !== 'CONFIRMED' || voter.attendanceStatus === 'NO_SHOW') {
+      throw this.createHttpError('Só quem jogou pode montar a seleção.', 403);
+    }
+
+    const size = lineupSizeFor(envelope.config.playersPerTeam || pelada.playersPerTeam);
+    const lineIds = Array.from(new Set(input.lineIds));
+    if (lineIds.length !== input.lineIds.length) throw this.createHttpError('Jogador repetido na seleção.', 400);
+    if (lineIds.includes(input.goalkeeperId)) throw this.createHttpError('O goleiro não pode estar também na linha.', 400);
+
+    const confirmed = await prisma.peladaPlayer.findMany({
+      where: { peladaId, status: 'CONFIRMED' },
+      select: { id: true, attendanceStatus: true },
+    });
+    const valid = new Set(confirmed.filter((p) => p.attendanceStatus !== 'NO_SHOW').map((p) => p.id));
+    const maxLine = Math.min(size, Math.max(0, valid.size - 1));
+    if (lineIds.length < 1 || lineIds.length > size) {
+      throw this.createHttpError(`Escolha de 1 a ${size} jogadores de linha.`, 400);
+    }
+    if (lineIds.length < maxLine) {
+      throw this.createHttpError(`Complete a seleção: faltam ${maxLine - lineIds.length} jogadores de linha.`, 400);
+    }
+    if (!valid.has(input.goalkeeperId) || lineIds.some((id) => !valid.has(id))) {
+      throw this.createHttpError('Só dá para escolher quem jogou esta pelada.', 400);
+    }
+
+    await prisma.peladaPlayer.update({
+      where: { id: voter.id },
+      data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds }) },
+    });
+    return this.getById(peladaId, voterUserId);
+  }
+
   async voteMvp(peladaId: string, voterUserId: string, targetPlayerId: string) {
     return this.voteForAward(peladaId, voterUserId, targetPlayerId, 'votedMvpForId', 'MVP da Pelada');
   }
@@ -3182,6 +3263,7 @@ export class PeladaService {
         data: {
           votedMvpForId: null,
           votedGoalkeeperForId: null,
+          lineupVote: null,
         },
       });
       envelope.votingStatus = 'OPEN';

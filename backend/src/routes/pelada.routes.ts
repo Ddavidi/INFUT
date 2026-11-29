@@ -28,6 +28,7 @@ import {
   updateVotingStatusSchema,
   voteGoalkeeperSchema,
   voteMvpSchema,
+  voteLineupSchema,
 } from '../schemas/pelada.schema';
 
 const router = Router();
@@ -62,6 +63,7 @@ router.patch('/:id/voting-status', authMiddleware, validate(updateVotingStatusSc
 router.post('/:id/next-cycle', authMiddleware, (req, res, next) => peladaController.startNextCycle(req, res, next));
 router.post('/:id/matches', authMiddleware, validate(recordMatchSchema), (req, res, next) => peladaController.recordMatch(req, res, next));
 router.post('/:id/vote-mvp', authMiddleware, validate(voteMvpSchema), (req, res, next) => peladaController.voteMvp(req, res, next));
+router.post('/:id/vote-lineup', authMiddleware, validate(voteLineupSchema), (req, res, next) => peladaController.voteLineup(req, res, next));
 router.post('/:id/vote-goalkeeper', authMiddleware, validate(voteGoalkeeperSchema), (req, res, next) => peladaController.voteGoalkeeper(req, res, next));
 
 // Sumula ao vivo (placar, gols, cronometro compartilhado) e escudos dos times
