@@ -37,9 +37,9 @@ O sino funciona sem configuração nenhuma. O push no celular e o lembrete diár
 
 | Variável | Para quê | Preview | Produção |
 | --- | --- | --- | --- |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Assinar o Web Push do PWA (gerar com `npx web-push generate-vapid-keys`) | configurada | falta |
-| `VAPID_SUBJECT` | Contato do remetente do push (`https://infut.vercel.app`) | configurada | falta |
-| `CRON_SECRET` | A Vercel envia em `Authorization: Bearer` ao chamar `/api/cron/daily` | configurada | falta |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Assinar o Web Push do PWA (gerar com `npx web-push generate-vapid-keys`) | configurada | configurada |
+| `VAPID_SUBJECT` | Contato do remetente do push (`https://infut.vercel.app`) | configurada | configurada |
+| `CRON_SECRET` | A Vercel envia em `Authorization: Bearer` ao chamar `/api/cron/daily` | configurada | configurada |
 
 O cron está em `vercel.json` (`0 12 * * *` = 9h em Brasília). A Vercel só roda cron em produção; no Preview dá para chamar na mão com `vercel curl` e o header `Authorization: Bearer <CRON_SECRET>`.
 
