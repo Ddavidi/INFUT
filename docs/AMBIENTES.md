@@ -3,7 +3,7 @@
 | | Teste | Produção |
 |---|---|---|
 | Branch do Git | `dev` (ou qualquer branch que não seja `main`) | `main` |
-| Endereço | URL de Preview da Vercel (fixa para a branch `dev`) | https://infut.vercel.app |
+| Endereço | https://infut-git-dev-david-nunes-ribeiros-projects.vercel.app (só abre com o seu login da Vercel) | https://infut.vercel.app |
 | Banco | Cópia isolada do banco no Neon, criada pela integração Neon + Vercel | Banco principal do Neon |
 | Quem usa | Você, para conferir antes de publicar | Todos os jogadores |
 
@@ -17,16 +17,13 @@
 
 O CI do GitHub (typecheck e testes) roda nas duas branches e nos pull requests.
 
-## Configuração única (no painel da Vercel)
+## Banco de teste (já configurado)
 
-Sem ela, as versões de Preview usam o **banco de produção**. Não envie outras branches antes de fazer isto.
+A integração Neon + Vercel está com **"Create Database Branch For Deployment: Preview"** ligada (Vercel › Storage › neon-infut › Projects › infut › Update Project Connection). Cada branch de Preview recebe a sua própria branch do banco no Neon, copiada da produção no momento em que é criada. O que acontece nela não afeta a produção.
 
-1. Vercel › projeto **infut** › aba **Storage**.
-2. Abra o banco **Neon** ligado ao projeto.
-3. Em **Settings** › **Deployments Configuration** (ou "Preview branching"), marque **Preview** para que cada deploy de Preview ganhe sua própria branch do banco.
-4. Salve.
+Conferido em 29/11/2026: uma conta criada no Preview da `dev` existe lá e não existe na produção.
 
-Depois disso, cada deploy de Preview recebe as variáveis `DATABASE_URL`/`POSTGRES_*` apontando para uma branch do Neon criada a partir da produção (com os dados copiados no momento da criação). Mexer nela não afeta a produção.
+A URL de Preview é protegida pela Vercel (só abre logado na conta dona do projeto). Para chamar a API de teste pelo terminal: `MSYS_NO_PATHCONV=1 npx vercel curl --deployment <url-do-deploy> /api/health`.
 
 ## Rodando no computador
 
