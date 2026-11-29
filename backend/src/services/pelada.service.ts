@@ -3,6 +3,13 @@ import crypto from 'crypto';
 import prisma from '../utils/prisma';
 import { notificationService } from './notification.service';
 import {
+  AutomationConfig,
+  isPaymentReminderDay,
+  normalizeAutomation,
+  shouldOpenNextList,
+  votingDeadline,
+} from './automation';
+import {
   balanceBySkill,
   buildMonthlyCash,
   buildSeasonAwards,
@@ -54,6 +61,8 @@ export interface PeladaGameConfig {
   teamPhotos?: Record<string, string>;
   /** Cor de cada time (#RRGGBB), por nome do time. */
   teamColors?: Record<string, string>;
+  /** Automacoes: lembrete do Pix, lista abrindo e votacao fechando sozinhas */
+  automation?: AutomationConfig;
 }
 
 export interface LiveGoalEvent {
@@ -125,6 +134,8 @@ export interface StoredTeamsEnvelope {
   config: PeladaGameConfig;
   votingStatus: PeladaVotingStatus;
   liveMatch?: LiveMatchState | null;
+  /** Quando a pelada foi encerrada (base para fechar a votacao sozinha) */
+  finishedAt?: string | null;
 }
 
 export interface MatchUndo {
@@ -478,7 +489,9 @@ export class PeladaService {
           parsedConfig.teamColors && typeof parsedConfig.teamColors === 'object'
             ? parsedConfig.teamColors
             : {},
+        automation: normalizeAutomation(parsedConfig.automation),
       },
+      finishedAt: typeof parsed.finishedAt === 'string' ? parsed.finishedAt : null,
       lastRotation:
         parsed.lastRotation && typeof parsed.lastRotation === 'object' && Array.isArray(parsed.lastRotation.teams)
           ? parsed.lastRotation
@@ -631,6 +644,15 @@ export class PeladaService {
       ),
       gameConfig: envelope.config,
       votingStatus: envelope.votingStatus,
+      votingClosesAt:
+        pelada.status === 'FINISHED' && envelope.votingStatus === 'OPEN'
+          ? votingDeadline(
+            envelope.config.automation?.closeVotingHours || 0,
+            envelope.finishedAt,
+            new Date(pelada.dateTime),
+            pelada.durationHours
+          )?.toISOString() || null
+          : null,
       votesCastCount,
       eligibleVotersCount,
       matches,
@@ -1106,13 +1128,18 @@ export class PeladaService {
   }
 
   async getById(peladaId: string, currentUserId?: string) {
-    const pelada = await prisma.pelada.findUnique({
+    let pelada = await prisma.pelada.findUnique({
       where: { id: peladaId },
       include: this.peladaInclude,
     });
 
     if (!pelada) {
       throw this.createHttpError('Peladinha nao encontrada', 404);
+    }
+
+    // votacao com prazo vencido fecha na hora em que alguem abre a pelada
+    if (await this.closeVotingIfDue(pelada)) {
+      pelada = (await prisma.pelada.findUnique({ where: { id: peladaId }, include: this.peladaInclude }))!;
     }
 
     const seriesId = pelada.seriesId || pelada.id;
@@ -1629,6 +1656,9 @@ export class PeladaService {
       }),
       ...(input.maxConsecutiveWins !== undefined && {
         maxConsecutiveWins: input.maxConsecutiveWins,
+      }),
+      ...(input.automation !== undefined && {
+        automation: normalizeAutomation({ ...envelope.config.automation, ...input.automation }),
       }),
     };
 
@@ -2544,17 +2574,142 @@ export class PeladaService {
 
     const result: any = await this.getById(peladaId, actorUserId);
     if (votingStatus === 'CLOSED' && !wasClosed) {
-      const mvp = result?.mvpRanking?.[0]?.displayName;
-      await notificationService.notify(
-        await this.confirmedUserIds(peladaId),
-        {
-          type: 'MVP_REVEALED',
-          title: mvp ? `MVP: ${mvp}` : 'Resultado do MVP',
-          body: `${pelada.title}: a votação acabou. Veja o resumo do dia e a resenha.`,
-          peladaId,
-        },
-        { excludeUserId: actorUserId }
-      );
+      await this.notifyMvpRevealed(peladaId, pelada.title, result?.mvpRanking?.[0]?.displayName, actorUserId);
+    }
+    return result;
+  }
+
+  private async notifyMvpRevealed(peladaId: string, title: string, mvpName?: string, excludeUserId?: string) {
+    await notificationService.notify(
+      await this.confirmedUserIds(peladaId),
+      {
+        type: 'MVP_REVEALED',
+        title: mvpName ? `MVP: ${mvpName}` : 'Resultado do MVP',
+        body: `${title}: a votação acabou. Veja o resumo do dia e a resenha.`,
+        peladaId,
+      },
+      { excludeUserId }
+    );
+  }
+
+  // ---------- automacoes ----------
+
+  /**
+   * Fecha a votacao se passou do prazo configurado. Usa "compare and swap" no teamsJson
+   * para que duas telas abertas ao mesmo tempo nao fechem (e notifiquem) duas vezes.
+   */
+  private async closeVotingIfDue(pelada: any, now = new Date()): Promise<boolean> {
+    if (pelada.status !== 'FINISHED') return false;
+    const envelope = this.parseTeamsEnvelope(pelada);
+    if (envelope.votingStatus === 'CLOSED') return false;
+    const deadline = votingDeadline(
+      envelope.config.automation?.closeVotingHours || 0,
+      envelope.finishedAt,
+      new Date(pelada.dateTime),
+      pelada.durationHours
+    );
+    if (!deadline || deadline.getTime() > now.getTime()) return false;
+    envelope.votingStatus = 'CLOSED';
+    const swapped = await prisma.pelada.updateMany({
+      where: { id: pelada.id, teamsJson: pelada.teamsJson },
+      data: { teamsJson: JSON.stringify(envelope) },
+    });
+    if (swapped.count !== 1) return false;
+    const voters = await prisma.peladaPlayer.findMany({
+      where: { peladaId: pelada.id },
+      include: { user: { select: { name: true } } },
+    });
+    const ranking = this.buildVoteRanking(
+      voters.map((p: any) => ({ ...p, displayName: p.user?.name || p.guestName || 'Jogador' })),
+      'votedMvpForId'
+    );
+    await this.notifyMvpRevealed(pelada.id, pelada.title, ranking[0]?.displayName);
+    return true;
+  }
+
+  /**
+   * Lembra no app quem confirmou e ainda nao pagou.
+   * Manual (botao do organizador): no maximo 1 lembrete a cada 6 horas por pessoa.
+   * Automatico (cron): 1 por dia, nos dias definidos em PAYMENT_REMINDER_DAYS.
+   */
+  async sendPaymentReminders(peladaId: string, actorUserId: string | null, now = new Date()) {
+    const pelada = actorUserId
+      ? await this.ensureCanManage(peladaId, actorUserId)
+      : await prisma.pelada.findUnique({ where: { id: peladaId }, include: { players: true } });
+    if (!pelada) return { sent: 0, skipped: 0, muted: 0, pending: 0 };
+    const pending = (pelada as any).players.filter(
+      (p: any) =>
+        p.status === 'CONFIRMED' &&
+        p.userId &&
+        p.userId !== pelada.organizerId &&
+        p.paymentStatus === 'PENDING' &&
+        p.attendanceStatus !== 'NO_SHOW' &&
+        getPlayerUnitPrice(pelada as any, p) > 0
+    );
+    const since = actorUserId
+      ? new Date(now.getTime() - 6 * 60 * 60 * 1000)
+      : new Date(now.getTime() - 20 * 60 * 60 * 1000);
+    let sent = 0;
+    let skipped = 0;
+    let muted = 0;
+    for (const p of pending) {
+      if (await notificationService.sentSince(p.userId, 'PAYMENT_PENDING', peladaId, since)) {
+        skipped++;
+        continue;
+      }
+      const amount = getPlayerUnitPrice(pelada as any, p);
+      const delivered = await notificationService.notify([p.userId], {
+        type: 'PAYMENT_PENDING',
+        title: `Falta o seu Pix da ${pelada.title}`,
+        body: `R$ ${amount.toFixed(2).replace('.', ',')}. Toque para copiar o Pix e avisar que pagou.`,
+        peladaId,
+      });
+      if (delivered.length > 0) sent++;
+      else muted++;
+    }
+    return { sent, skipped, muted, pending: pending.length };
+  }
+
+  /** Rotina diaria (Vercel Cron): lembrete do Pix, lista da proxima semana e votacoes vencidas. */
+  async runDailyAutomations(now = new Date()) {
+    const result = { paymentReminders: 0, listsOpened: 0, votingsClosed: 0, errors: 0 };
+    const recent = await prisma.pelada.findMany({
+      where: {
+        dateTime: { gte: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000), lte: now },
+        status: { in: ['FINISHED', 'IN_PROGRESS', 'OPEN'] },
+      },
+    });
+
+    for (const p of recent) {
+      try {
+        const envelope = this.parseTeamsEnvelope(p);
+        const automation = envelope.config.automation || normalizeAutomation(null);
+
+        if (automation.paymentReminder && isPaymentReminderDay(p.dateTime, now)) {
+          const r = await this.sendPaymentReminders(p.id, null, now);
+          result.paymentReminders += r.sent;
+        }
+
+        if (await this.closeVotingIfDue(p, now)) result.votingsClosed++;
+
+        if (p.status === 'FINISHED' && p.isRecurring && automation.nextListDaysBefore > 0) {
+          const seriesId = p.seriesId || p.id;
+          const newer = await prisma.pelada.findFirst({
+            where: { OR: [{ id: seriesId }, { seriesId }], dateTime: { gt: p.dateTime } },
+            select: { id: true },
+          });
+          if (!newer) {
+            const nextDate = calculateNextPeladaDate(new Date(p.dateTime), p.recurrenceDays, p.recurrenceDay);
+            if (shouldOpenNextList(nextDate, automation.nextListDaysBefore, now)) {
+              await this.startNextCycle(p.id, p.organizerId);
+              result.listsOpened++;
+            }
+          }
+        }
+      } catch (error) {
+        result.errors++;
+        console.error('[automacoes] falha na pelada', p.id, error);
+      }
     }
     return result;
   }
@@ -3035,6 +3190,7 @@ export class PeladaService {
         },
       });
       envelope.votingStatus = 'OPEN';
+      envelope.finishedAt = new Date().toISOString();
     }
 
     await prisma.pelada.update({

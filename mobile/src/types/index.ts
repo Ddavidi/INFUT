@@ -78,6 +78,16 @@ export interface PeladaGameConfig {
   maxConsecutiveWins?: number;
   teamPhotos?: Record<string, string>;
   teamColors?: Record<string, string>;
+  automation?: AutomationConfig;
+}
+
+export interface AutomationConfig {
+  /** abre a lista da proxima edicao N dias antes (0 = desligado) */
+  nextListDaysBefore: number;
+  /** fecha a votacao do MVP N horas depois do fim (0 = desligado) */
+  closeVotingHours: 0 | 6 | 12 | 24 | 48;
+  /** lembrete do Pix no dia seguinte e 3 dias depois */
+  paymentReminder: boolean;
 }
 
 export interface LiveGoalEvent {
@@ -357,6 +367,8 @@ export interface Pelada {
   canUndoLastMatch?: boolean;
   gameConfig?: PeladaGameConfig;
   votingStatus?: PeladaVotingStatus;
+  /** quando a votacao fecha sozinha (automacao), se estiver aberta */
+  votingClosesAt?: string | null;
   votesCastCount?: number;
   eligibleVotersCount?: number;
   matches: MatchRecord[];

@@ -70,6 +70,14 @@ export const updateGameConfigSchema = z.object({
   teamColors: z
     .record(z.string().min(1).max(60), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor invalida').nullable())
     .optional(),
+  automation: z
+    .object({
+      nextListDaysBefore: z.number().int().min(0).max(6),
+      closeVotingHours: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24), z.literal(48)]),
+      paymentReminder: z.boolean(),
+    })
+    .partial()
+    .optional(),
 });
 
 export const updateVotingStatusSchema = z.object({

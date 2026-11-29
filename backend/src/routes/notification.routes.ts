@@ -16,6 +16,16 @@ const subscribeSchema = z.object({
 
 const unsubscribeSchema = z.object({ endpoint: z.string().min(10).max(2000) });
 
+const prefsSchema = z
+  .object({
+    LIST: z.boolean(),
+    GAME: z.boolean(),
+    VOTING: z.boolean(),
+    PAYMENT: z.boolean(),
+    ORGANIZER: z.boolean(),
+  })
+  .partial();
+
 const wrap =
   (fn: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) =>
     fn(req, res).catch(next);
@@ -44,6 +54,23 @@ router.post(
     const id = typeof req.body?.id === 'string' ? req.body.id : undefined;
     await notificationService.markRead(req.user!.userId, id);
     res.json({ ok: true });
+  })
+);
+
+router.get(
+  '/preferences',
+  authMiddleware,
+  wrap(async (req, res) => {
+    res.json(await notificationService.getPrefs(req.user!.userId));
+  })
+);
+
+router.put(
+  '/preferences',
+  authMiddleware,
+  validate(prefsSchema),
+  wrap(async (req, res) => {
+    res.json(await notificationService.setPrefs(req.user!.userId, req.body));
   })
 );
 

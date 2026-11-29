@@ -8,6 +8,7 @@ export type NotificationType =
   | 'MVP_REVEALED'
   | 'PAYMENT_CONFIRMED'
   | 'PAYMENT_REPORTED'
+  | 'PAYMENT_PENDING'
   | 'PROMOTED_FROM_WAITLIST'
   | 'SPOT_OPENED'
   | 'GAME_TODAY'
@@ -36,6 +37,19 @@ export async function getUnreadCount(): Promise<number> {
 /** Sem id: marca todas como lidas */
 export async function markNotificationsRead(id?: string): Promise<void> {
   await api.post('/notifications/read', id ? { id } : {});
+}
+
+export type NotificationCategory = 'LIST' | 'GAME' | 'VOTING' | 'PAYMENT' | 'ORGANIZER';
+export type NotificationPrefs = Record<NotificationCategory, boolean>;
+
+export async function getNotificationPrefs(): Promise<NotificationPrefs> {
+  const response = await api.get('/notifications/preferences');
+  return response.data;
+}
+
+export async function setNotificationPrefs(partial: Partial<NotificationPrefs>): Promise<NotificationPrefs> {
+  const response = await api.put('/notifications/preferences', partial);
+  return response.data;
 }
 
 export async function getPushConfig(): Promise<{ vapidPublicKey: string | null; subscribed: boolean }> {

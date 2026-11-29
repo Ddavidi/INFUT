@@ -18,6 +18,7 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppStackParamList } from '../../navigation';
 import { PeladaConfigModal, ConfigModalTab } from '../../components/pelada/PeladaConfigModal';
 import {
+  sendPaymentReminders,
   deletePelada,
   getPeladaById,
   rsvpPelada,
@@ -44,6 +45,7 @@ import { buildPeladaPix } from '../../utils/pixBrCode';
 import QRCode from 'react-native-qrcode-svg';
 import { PeladaRankingPanel } from '../../components/pelada/PeladaRankingPanel';
 import { MonthlyCashPanel } from '../../components/pelada/MonthlyCashPanel';
+import { AutomationModal } from '../../components/pelada/AutomationModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { useAuth } from '../../hooks/useAuth';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -80,6 +82,8 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const [showManageSheet, setShowManageSheet] = useState(false);
   const [showPixQr, setShowPixQr] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
+  const [showAutomation, setShowAutomation] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const [configInitialTab, setConfigInitialTab] = useState<ConfigModalTab>('rules');
   const [rsvpPosition, setRsvpPosition] = useState<string>('');
   const [expandGoalkeepers, setExpandGoalkeepers] = useState(true);
@@ -128,6 +132,28 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   const isOrganizer = pelada?.myRole === 'ORGANIZER';
   const canManage = pelada?.myRole === 'ORGANIZER' || pelada?.myRole === 'CO_ORGANIZER';
+
+  async function handleRemindInApp() {
+    if (!pelada) return;
+    setReminding(true);
+    try {
+      const r = await sendPaymentReminders(pelada.id);
+      showMessage(
+        'Lembrete enviado',
+        r.sent > 0
+          ? `${r.sent} ${r.sent === 1 ? 'jogador recebeu' : 'jogadores receberam'} o aviso no app.${r.skipped ? ` ${r.skipped} já tinham sido lembrados nas últimas 6 horas.` : ''}`
+          : r.pending === 0
+            ? 'Ninguém com Pix pendente para lembrar.'
+            : r.skipped > 0
+              ? 'Todos os pendentes já foram lembrados nas últimas 6 horas.'
+              : 'Os pendentes desligaram os avisos de pagamento. Cobre pelo WhatsApp.'
+      );
+    } catch (error: any) {
+      showMessage('Erro', error.response?.data?.error || 'Não foi possível lembrar agora.');
+    } finally {
+      setReminding(false);
+    }
+  }
 
   async function runAction(fn: () => Promise<Pelada>, successToast?: string) {
     setActionLoading(true);
@@ -531,6 +557,13 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         setConfigInitialTab('details');
         setShowConfigModal(true);
       },
+    },
+    {
+      key: 'automation',
+      label: 'Automações',
+      description: 'Lembrete do Pix, lista e votação que abrem e fecham sozinhas',
+      icon: 'flash-outline',
+      onPress: () => setShowAutomation(true),
     },
     {
       key: 'list',
@@ -1276,6 +1309,35 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                       </Text>
                     </TouchableOpacity>
                   )}
+                {pelada.financialSummary.pendingCount > 0 && (
+                  <TouchableOpacity
+                    style={[styles.whatsappGroupBtn, { marginTop: spacing.sm }]}
+                    onPress={handleRemindInApp}
+                    disabled={reminding}
+                    accessibilityRole="button"
+                    accessibilityLabel="Mandar lembrete do Pix no app para os pendentes"
+                  >
+                    <Text style={styles.whatsappGroupBtnText}>
+                      {reminding ? 'Enviando...' : `Lembrar no app (${pelada.financialSummary.pendingCount})`}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  onPress={() => setShowAutomation(true)}
+                  style={styles.autoLink}
+                  accessibilityRole="button"
+                  accessibilityLabel="Configurar lembrete automático do Pix"
+                >
+                  <Ionicons
+                    name={pelada.gameConfig?.automation?.paymentReminder ? 'notifications' : 'notifications-off-outline'}
+                    size={14}
+                    color={pelada.gameConfig?.automation?.paymentReminder ? colors.success : colors.textMuted}
+                  />
+                  <Text style={styles.autoLinkText}>
+                    Lembrete automático do Pix: {pelada.gameConfig?.automation?.paymentReminder ? 'ligado' : 'desligado'}
+                  </Text>
+                  <Text style={[styles.autoLinkText, { color: colors.primary, fontWeight: '700' }]}>Mudar</Text>
+                </TouchableOpacity>
               </View>
 
               <MonthlyCashPanel
@@ -1468,6 +1530,15 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           title="Gerenciar pelada"
           items={manageItems}
           onClose={() => setShowManageSheet(false)}
+        />
+      )}
+
+      {canManage && (
+        <AutomationModal
+          visible={showAutomation}
+          pelada={pelada}
+          onClose={() => setShowAutomation(false)}
+          onSaved={(updated) => setPelada(updated)}
         />
       )}
 
@@ -2070,6 +2141,8 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  autoLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm + 2, flexWrap: 'wrap' },
+  autoLinkText: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
   whatsappGroupBtnText: { color: colors.textPrimary, fontWeight: '700', fontSize: fonts.sizes.xs },
   lifecycleTitleRow: {
     flexDirection: 'row',

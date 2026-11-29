@@ -2,6 +2,9 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import prisma from '../utils/prisma';
 import { notificationService } from '../services/notification.service';
+import { PeladaService } from '../services/pelada.service';
+
+const peladaService = new PeladaService();
 
 const router = Router();
 
@@ -80,7 +83,8 @@ router.get('/daily', async (req: Request, res: Response, next: NextFunction) => 
       }
     }
 
-    res.json({ ok: true, peladas: peladas.length, sent });
+    const automations = await peladaService.runDailyAutomations();
+    res.json({ ok: true, peladas: peladas.length, sent, automations });
   } catch (error) {
     next(error);
   }

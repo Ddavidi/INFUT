@@ -407,6 +407,14 @@ export class PeladaController {
     }
   }
 
+  async sendPaymentReminders(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.sendPaymentReminders(String(req.params.id), req.user!.userId));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async setSkillRating(req: Request, res: Response, next: NextFunction) {
     try {
       res

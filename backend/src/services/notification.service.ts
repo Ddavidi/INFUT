@@ -2,6 +2,7 @@
 // Envio e sempre "melhor esforco": falha de push nunca derruba a acao que gerou a notificacao.
 import webpush from 'web-push';
 import prisma from '../utils/prisma';
+import { isMuted, NotificationPrefs, parsePrefs } from './automation';
 
 export type NotificationType =
   | 'NEW_EDITION'
@@ -10,6 +11,7 @@ export type NotificationType =
   | 'MVP_REVEALED'
   | 'PAYMENT_CONFIRMED'
   | 'PAYMENT_REPORTED'
+  | 'PAYMENT_PENDING'
   | 'PROMOTED_FROM_WAITLIST'
   | 'SPOT_OPENED'
   | 'GAME_TODAY'
@@ -80,11 +82,30 @@ async function sendExpoPush(tokens: string[], input: NotifyInput) {
 
 export class NotificationService {
   /** Cria a notificacao para cada usuario e envia push para os aparelhos inscritos. */
-  async notify(userIds: (string | null | undefined)[], input: NotifyInput, options: { excludeUserId?: string } = {}) {
-    const ids = Array.from(new Set(userIds.filter((id): id is string => Boolean(id)))).filter(
+  /** Devolve os usuarios que receberam (quem desligou esse tipo de aviso fica de fora). */
+  async notify(
+    userIds: (string | null | undefined)[],
+    input: NotifyInput,
+    options: { excludeUserId?: string } = {}
+  ): Promise<string[]> {
+    const candidates = Array.from(new Set(userIds.filter((id): id is string => Boolean(id)))).filter(
       (id) => id !== options.excludeUserId
     );
-    if (ids.length === 0) return;
+    if (candidates.length === 0) return [];
+
+    // respeita quem desligou esse tipo de aviso
+    let ids = candidates;
+    try {
+      const users = await prisma.user.findMany({
+        where: { id: { in: candidates } },
+        select: { id: true, notificationPrefs: true },
+      });
+      const muted = new Set(users.filter((u) => isMuted(parsePrefs(u.notificationPrefs), input.type)).map((u) => u.id));
+      ids = candidates.filter((id) => !muted.has(id));
+    } catch (error) {
+      console.error('[notifications] falha ao ler preferencias', error);
+    }
+    if (ids.length === 0) return [];
 
     try {
       await prisma.notification.createMany({
@@ -98,7 +119,7 @@ export class NotificationService {
       });
     } catch (error) {
       console.error('[notifications] falha ao gravar', error);
-      return;
+      return [];
     }
 
     try {
@@ -119,6 +140,7 @@ export class NotificationService {
     } catch (error) {
       console.error('[notifications] falha no push', error);
     }
+    return ids;
   }
 
   /** Mesma notificacao ja enviada hoje para esse usuario/pelada? (evita repetir lembretes) */
@@ -130,6 +152,26 @@ export class NotificationService {
       select: { id: true },
     });
     return Boolean(found);
+  }
+
+  /** Ja mandou esse aviso para o usuario/pelada desde `since`? */
+  async sentSince(userId: string, type: NotificationType, peladaId: string, since: Date) {
+    const found = await prisma.notification.findFirst({
+      where: { userId, type, peladaId, createdAt: { gte: since } },
+      select: { id: true },
+    });
+    return Boolean(found);
+  }
+
+  async getPrefs(userId: string): Promise<NotificationPrefs> {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { notificationPrefs: true } });
+    return parsePrefs(user?.notificationPrefs);
+  }
+
+  async setPrefs(userId: string, partial: Partial<NotificationPrefs>): Promise<NotificationPrefs> {
+    const next = { ...(await this.getPrefs(userId)), ...partial };
+    await prisma.user.update({ where: { id: userId }, data: { notificationPrefs: JSON.stringify(next) } });
+    return next;
   }
 
   async list(userId: string) {

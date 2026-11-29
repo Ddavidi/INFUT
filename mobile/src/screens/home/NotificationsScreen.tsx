@@ -22,6 +22,7 @@ import {
   markNotificationsRead,
 } from '../../services/notificationService';
 import { PushSettingsCard } from '../../components/PushSettingsCard';
+import { NotificationPrefsCard } from '../../components/NotificationPrefsCard';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Notifications'>;
 
@@ -35,6 +36,7 @@ const ICONS: Record<NotificationType, { name: any; tone: 'primary' | 'success' |
   MVP_REVEALED: { name: 'trophy', tone: 'gold' },
   PAYMENT_CONFIRMED: { name: 'cash', tone: 'success' },
   PAYMENT_REPORTED: { name: 'cash-outline', tone: 'warning' },
+  PAYMENT_PENDING: { name: 'alert-circle', tone: 'warning' },
   TEST: { name: 'notifications', tone: 'primary' },
 };
 
@@ -57,6 +59,7 @@ export function NotificationsScreen({ navigation }: Props) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -139,13 +142,22 @@ export function NotificationsScreen({ navigation }: Props) {
             <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <Text style={styles.topTitle}>Notificações</Text>
-          {unread > 0 ? (
-            <TouchableOpacity onPress={markAll} style={styles.markAll} accessibilityRole="button">
-              <Text style={styles.markAllText}>Marcar lidas</Text>
+          <View style={styles.topActions}>
+            {unread > 0 ? (
+              <TouchableOpacity onPress={markAll} style={styles.markAll} accessibilityRole="button">
+                <Text style={styles.markAllText}>Marcar lidas</Text>
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              onPress={() => setShowPrefs((v) => !v)}
+              style={[styles.gear, showPrefs && styles.gearActive]}
+              accessibilityRole="button"
+              accessibilityLabel="Escolher quais avisos receber"
+              accessibilityState={{ expanded: showPrefs }}
+            >
+              <Ionicons name="options-outline" size={20} color={showPrefs ? colors.primary : colors.textPrimary} />
             </TouchableOpacity>
-          ) : (
-            <View style={{ width: 44 }} />
-          )}
+          </View>
         </View>
       </View>
 
@@ -161,8 +173,15 @@ export function NotificationsScreen({ navigation }: Props) {
             { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding },
           ]}
           ListHeaderComponent={
-            <View style={{ marginBottom: spacing.md }}>
-              <PushSettingsCard hideWhenEnabled />
+            <View style={{ marginBottom: spacing.md, gap: spacing.md }}>
+              {showPrefs ? (
+                <>
+                  <NotificationPrefsCard />
+                  <PushSettingsCard />
+                </>
+              ) : (
+                <PushSettingsCard hideWhenEnabled />
+              )}
             </View>
           }
           ListEmptyComponent={
@@ -207,6 +226,9 @@ const styles = themed(() =>
     backBtn: { width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
     topTitle: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.md, fontWeight: '800', textAlign: 'center' },
     markAll: { minHeight: 44, justifyContent: 'center' },
+    topActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    gear: { width: 40, height: 40, borderRadius: borderRadius.md, alignItems: 'center', justifyContent: 'center' },
+    gearActive: { backgroundColor: colors.primarySoft },
     markAllText: { color: colors.primary, fontWeight: '700', fontSize: fonts.sizes.sm },
     list: { width: '100%', alignSelf: 'center', paddingTop: spacing.md, paddingBottom: spacing.xxl },
     item: {

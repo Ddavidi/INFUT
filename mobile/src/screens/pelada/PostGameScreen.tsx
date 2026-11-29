@@ -348,6 +348,21 @@ export function PostGameScreen({ navigation, route }: Props) {
             </Text>
           )}
 
+          {pelada.votingClosesAt ? (
+            <View style={styles.pgAutoClose}>
+              <Ionicons name="time-outline" size={14} color={colors.textMuted} />
+              <Text style={styles.pgAutoCloseText}>
+                A votação fecha sozinha{' '}
+                {new Date(pelada.votingClosesAt).toLocaleString('pt-BR', {
+                  weekday: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+                .
+              </Text>
+            </View>
+          ) : null}
+
           <View style={styles.votingButtonsStack}>
             {canVote && (
               <TouchableOpacity
@@ -882,6 +897,8 @@ const styles = themed(() => StyleSheet.create({
   },
   pgSecondaryText: { color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '700' },
   pgCardBtn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pgAutoClose: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
+  pgAutoCloseText: { color: colors.textMuted, fontSize: fonts.sizes.xs + 1 },
   pgOrgRow: { flexDirection: 'row', gap: spacing.sm },
   pgMvpTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   pgCrown: {

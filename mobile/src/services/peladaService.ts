@@ -287,6 +287,12 @@ export async function getMonthlyCash(peladaId: string, month?: string): Promise<
   return response.data;
 }
 
+/** Lembra no app quem ainda nao pagou (no maximo 1 vez a cada 6h por pessoa) */
+export async function sendPaymentReminders(peladaId: string): Promise<{ sent: number; skipped: number; muted: number; pending: number }> {
+  const response = await api.post(`/peladas/${peladaId}/payment-reminders`);
+  return response.data;
+}
+
 /** Nivel de 1 a 5 dado pelo organizador (null apaga e volta ao automatico) */
 export async function setPlayerSkillRating(peladaId: string, playerKey: string, rating: number | null): Promise<void> {
   await api.put(`/peladas/${peladaId}/skill-ratings`, { playerKey, rating });
