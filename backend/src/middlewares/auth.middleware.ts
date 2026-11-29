@@ -14,7 +14,17 @@ declare global {
 
 const resolvedUserIdCache = new Map<string, string>();
 
+/** Rotas normais: exige e-mail confirmado. */
 export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+  return authenticate(req, res, next, false);
+}
+
+/** So para confirmar/reenviar o codigo e ler o proprio perfil. */
+export async function authAllowUnverified(req: Request, res: Response, next: NextFunction): Promise<void> {
+  return authenticate(req, res, next, true);
+}
+
+async function authenticate(req: Request, res: Response, next: NextFunction, allowUnverified: boolean): Promise<void> {
   const authHeader = req.headers.authorization;
 
   if (!authHeader) {
@@ -30,6 +40,10 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 
   try {
     const decoded = verifyToken(parts[1]);
+    if (decoded.ev === false && !allowUnverified) {
+      res.status(403).json({ error: 'Confirme seu e-mail para continuar.', code: 'EMAIL_NOT_VERIFIED' });
+      return;
+    }
     const cacheKey = `${decoded.userId}:${decoded.email}`;
     const cachedId = resolvedUserIdCache.get(cacheKey);
 

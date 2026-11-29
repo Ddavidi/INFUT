@@ -23,6 +23,12 @@ model User {
   idol         String?
   /// Quais avisos o usuario quer receber (JSON por categoria)
   notificationPrefs String? @map("notification_prefs")
+  /// Conta criada com confirmacao de e-mail pendente
+  emailVerifyRequired Boolean   @default(false) @map("email_verify_required")
+  emailCodeHash       String?   @map("email_code_hash")
+  emailCodeExpiresAt  DateTime? @map("email_code_expires_at")
+  emailCodeAttempts   Int       @default(0) @map("email_code_attempts")
+  emailCodeSentAt     DateTime? @map("email_code_sent_at")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 

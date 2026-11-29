@@ -12,6 +12,15 @@ export async function registerUser(
   return response.data;
 }
 
+export async function verifyEmailCode(code: string): Promise<AuthResponse> {
+  const response = await api.post('/auth/verify-email', { code });
+  return response.data;
+}
+
+export async function resendEmailCode(): Promise<void> {
+  await api.post('/auth/resend-code');
+}
+
 export async function loginUser(email: string, password: string): Promise<AuthResponse> {
   const response = await api.post('/auth/login', { email, password });
   return response.data;

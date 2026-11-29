@@ -42,6 +42,8 @@ export interface User {
   createdAt: string;
   updatedAt?: string;
   stats?: UserStats;
+  /** false quando a conta ainda precisa confirmar o e-mail */
+  emailVerified?: boolean;
 }
 
 export interface ProfileExtras {

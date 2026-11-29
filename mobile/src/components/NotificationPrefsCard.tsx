@@ -57,6 +57,7 @@ export function NotificationPrefsCard() {
               onValueChange={(v) => toggle(r.key, v)}
               trackColor={{ true: colors.primary, false: colors.surfaceLight }}
               thumbColor="#FFFFFF"
+          {...({ activeThumbColor: "#FFFFFF" } as any)}
               accessibilityLabel={r.title}
             />
           </View>

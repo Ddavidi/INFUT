@@ -2,7 +2,7 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { User, AuthResponse, ProfileExtras } from '../types';
 import { saveToken, getToken, removeToken, saveUser, getUser, removeUser, clearAll } from '../utils/storage';
-import { loginUser, registerUser } from '../services/authService';
+import { loginUser, registerUser, resendEmailCode, verifyEmailCode } from '../services/authService';
 import { getProfile } from '../services/userService';
 
 interface AuthContextData {
@@ -10,6 +10,10 @@ interface AuthContextData {
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** logado, mas falta confirmar o e-mail */
+  needsEmailVerification: boolean;
+  verifyEmail: (code: string) => Promise<void>;
+  resendVerificationCode: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string, extras?: ProfileExtras) => Promise<void>;
   signOut: () => Promise<void>;
@@ -34,10 +38,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setToken(storedToken);
           setUser(storedUser);
           try {
+            if (storedUser.emailVerified === false) throw Object.assign(new Error('unverified'), { skip: true });
             const freshUser = await getProfile();
             setUser(freshUser);
             await saveUser(freshUser);
           } catch (err: any) {
+            if (err?.skip) return;
             if (err?.response?.status === 401) {
               setToken(null);
               setUser(null);
@@ -71,6 +77,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await handleAuth(response);
   }, [handleAuth]);
 
+  const verifyEmail = useCallback(async (code: string) => {
+    const response = await verifyEmailCode(code);
+    await handleAuth(response);
+  }, [handleAuth]);
+
+  const resendVerificationCode = useCallback(async () => {
+    await resendEmailCode();
+  }, []);
+
   const signOut = useCallback(async () => {
     setToken(null);
     setUser(null);
@@ -94,6 +109,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         token,
         isLoading,
         isAuthenticated: !!token,
+        needsEmailVerification: !!token && user?.emailVerified === false,
+        verifyEmail,
+        resendVerificationCode,
         signIn,
         signUp,
         signOut,

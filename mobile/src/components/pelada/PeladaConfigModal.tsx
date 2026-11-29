@@ -26,7 +26,7 @@ import {
   calculateEndTimeText,
   parseDurationHours,
 } from '../../utils/dateTime';
-import { PriceFields, PriceFieldsValue, priceFieldsFromPelada, priceFieldsToPayload } from './PriceFields';
+import { PriceFields, PriceFieldsValue, priceFieldsFromPelada, priceFieldsToPayload, EMPTY_PRICES } from './PriceFields';
 import {
   formatDateBR,
   formatTimeHHMM,
@@ -94,7 +94,7 @@ export function PeladaConfigModal({
   const [location, setLocation] = useState('');
   const [locationAddress, setLocationAddress] = useState('');
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
-  const [prices, setPrices] = useState<PriceFieldsValue>({ diarista: '', goalkeeper: '', monthly: '' });
+  const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
   const [pixKey, setPixKey] = useState('');

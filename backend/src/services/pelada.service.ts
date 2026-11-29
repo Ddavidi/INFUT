@@ -165,16 +165,17 @@ type PricedPelada = {
   goalkeepersExempt?: boolean;
 };
 
-/** Valor que um participante deve pagar conforme o tipo (goleiro, mensalista ou avulso). */
+/**
+ * Valor que um participante deve pagar conforme o tipo (goleiro, mensalista ou avulso).
+ * Goleiro: isento nao paga; senao paga o valor de goleiro (se definido) ou o mesmo do seu tipo (avulso/mensalista).
+ */
 export function getPlayerUnitPrice(
   pelada: PricedPelada,
   player: { isGoalkeeper?: boolean; memberType?: string | null }
 ): number {
   if (player.isGoalkeeper) {
-    if (pelada.priceGoalkeeper !== null && pelada.priceGoalkeeper !== undefined) {
-      return Math.max(0, pelada.priceGoalkeeper);
-    }
-    return pelada.goalkeepersExempt ? 0 : Math.max(0, pelada.price || 0);
+    if (pelada.goalkeepersExempt) return 0;
+    if (pelada.priceGoalkeeper && pelada.priceGoalkeeper > 0) return pelada.priceGoalkeeper;
   }
   if (player.memberType === 'MENSALISTA') {
     if (pelada.priceMonthly !== null && pelada.priceMonthly !== undefined) {
@@ -1013,10 +1014,7 @@ export class PeladaService {
     }
 
     const inviteCode = await this.generateUniqueInviteCode();
-    const goalkeepersExempt =
-      data.priceGoalkeeper !== undefined && data.priceGoalkeeper !== null
-        ? data.priceGoalkeeper <= 0
-        : data.goalkeepersExempt ?? true;
+    const goalkeepersExempt = data.goalkeepersExempt ?? true;
     const seriesId = crypto.randomUUID();
 
     const pelada = await prisma.pelada.create({
@@ -1249,9 +1247,6 @@ export class PeladaService {
     const updateData: any = { ...data };
     if (data.dateTime) {
       updateData.dateTime = new Date(data.dateTime);
-    }
-    if (data.priceGoalkeeper !== undefined && data.priceGoalkeeper !== null) {
-      updateData.goalkeepersExempt = data.priceGoalkeeper <= 0;
     }
 
     const updated = await prisma.pelada.update({

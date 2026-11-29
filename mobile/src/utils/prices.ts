@@ -8,9 +8,16 @@ type PricedPelada = {
   goalkeepersExempt?: boolean;
 };
 
+/** Valor proprio do goleiro (0 = isento ou paga como avulso/mensalista; veja goalkeeperPaysLikeMember) */
 export function getGoalkeeperPrice(p: PricedPelada): number {
-  if (p.priceGoalkeeper !== null && p.priceGoalkeeper !== undefined) return p.priceGoalkeeper;
-  return p.goalkeepersExempt ? 0 : p.price || 0;
+  if (p.goalkeepersExempt) return 0;
+  if (p.priceGoalkeeper && p.priceGoalkeeper > 0) return p.priceGoalkeeper;
+  return p.price || 0;
+}
+
+/** Goleiro paga, sem valor proprio: paga o mesmo do seu tipo (avulso ou mensalista) */
+export function goalkeeperPaysLikeMember(p: PricedPelada): boolean {
+  return !p.goalkeepersExempt && !(p.priceGoalkeeper && p.priceGoalkeeper > 0);
 }
 
 export function hasAnyPrice(p: PricedPelada): boolean {
@@ -24,7 +31,11 @@ export function describePrices(p: PricedPelada, separator = ' • '): string {
   const gk = getGoalkeeperPrice(p);
   const parts = [
     `Avulso ${avulso > 0 ? formatBRL(avulso) : 'grátis'}`,
-    `Goleiro ${gk > 0 ? formatBRL(gk) : 'grátis'}`,
+    p.goalkeepersExempt
+      ? 'Goleiro isento'
+      : goalkeeperPaysLikeMember(p)
+        ? 'Goleiro paga igual'
+        : `Goleiro ${formatBRL(gk)}`,
   ];
   if (p.priceMonthly !== null && p.priceMonthly !== undefined) {
     parts.push(`Mensalista ${p.priceMonthly > 0 ? formatBRL(p.priceMonthly) : 'grátis'}`);

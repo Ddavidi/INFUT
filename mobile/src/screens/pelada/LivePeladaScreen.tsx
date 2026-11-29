@@ -1280,6 +1280,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                   const status = player.attendanceStatus;
                   return (
                     <View key={player.id} style={styles.callRow}>
+                      <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={32} />
                       <View style={{ flex: 1, minWidth: 110 }}>
                         <View style={styles.playerNameLine}>
                           <Text style={styles.playerName} numberOfLines={1}>
@@ -1373,6 +1374,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                     const assignedTeam = manualAssignments[player.id];
                     return (
                       <View key={player.id} style={styles.manualPlayerRow}>
+                        <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={30} />
                         <Text style={styles.manualPlayerName} numberOfLines={1}>
                           {player.isGoalkeeper ? '[GOL] ' : ''}
                           {player.displayName}

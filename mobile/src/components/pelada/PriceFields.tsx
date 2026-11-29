@@ -1,6 +1,6 @@
 // Tres valores da pelada: avulso (diarista), goleiro e mensalista
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Switch, Pressable } from 'react-native';
 import { Input } from '../ui/Input';
 import { colors, fonts, spacing, themed } from '../../constants/theme';
 import { formatCurrencyInput, parseCurrency } from '../../utils/masks';
@@ -9,7 +9,11 @@ export interface PriceFieldsValue {
   diarista: string;
   goalkeeper: string;
   monthly: string;
+  /** goleiro nao paga */
+  goalkeepersExempt: boolean;
 }
+
+export const EMPTY_PRICES: PriceFieldsValue = { diarista: '', goalkeeper: '', monthly: '', goalkeepersExempt: true };
 
 interface Props {
   value: PriceFieldsValue;
@@ -39,7 +43,10 @@ export function PriceFields({ value, onChange }: Props) {
             mask="currency"
             value={value.goalkeeper}
             onChangeText={(goalkeeper) => set({ goalkeeper })}
-            hint="Vazio = não paga"
+            hint={value.goalkeepersExempt ? 'Goleiro isento' : 'Vazio = igual avulso/mensalista'}
+            editable={!value.goalkeepersExempt}
+            placeholder={value.goalkeepersExempt ? 'Isento' : undefined}
+            style={value.goalkeepersExempt ? { opacity: 0.45 } : undefined}
           />
         </View>
         <View style={styles.col}>
@@ -53,6 +60,29 @@ export function PriceFields({ value, onChange }: Props) {
           />
         </View>
       </View>
+      <Pressable
+        style={styles.exemptRow}
+        onPress={() => set({ goalkeepersExempt: !value.goalkeepersExempt })}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: value.goalkeepersExempt }}
+        accessibilityLabel="Goleiro isento"
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.exemptTitle}>Goleiro isento</Text>
+          <Text style={styles.exemptText}>
+            {value.goalkeepersExempt
+              ? 'Goleiros não pagam nesta pelada.'
+              : 'Goleiro paga. Sem valor de goleiro, paga como avulso ou mensalista, conforme o tipo dele.'}
+          </Text>
+        </View>
+        <Switch
+          value={value.goalkeepersExempt}
+          onValueChange={(v) => set({ goalkeepersExempt: v })}
+          trackColor={{ true: colors.primary, false: colors.surfaceLight }}
+          thumbColor="#FFFFFF"
+          {...({ activeThumbColor: "#FFFFFF" } as any)}
+        />
+      </Pressable>
     </View>
   );
 }
@@ -63,26 +93,22 @@ export function priceFieldsFromPelada(p: {
   priceMonthly?: number | null;
   goalkeepersExempt?: boolean;
 }): PriceFieldsValue {
-  const goalkeeper =
-    p.priceGoalkeeper !== null && p.priceGoalkeeper !== undefined
-      ? p.priceGoalkeeper
-      : p.goalkeepersExempt
-        ? null
-        : p.price ?? null;
+  const goalkeeper = p.priceGoalkeeper ?? null;
   return {
     diarista: formatCurrencyInput(p.price ?? null),
     goalkeeper: goalkeeper && goalkeeper > 0 ? formatCurrencyInput(goalkeeper) : '',
     monthly: formatCurrencyInput(p.priceMonthly ?? null),
+    goalkeepersExempt: p.goalkeepersExempt ?? !(goalkeeper && goalkeeper > 0),
   };
 }
 
 export function priceFieldsToPayload(v: PriceFieldsValue) {
-  const goalkeeper = parseCurrency(v.goalkeeper) ?? 0;
+  const goalkeeper = parseCurrency(v.goalkeeper);
   return {
     price: parseCurrency(v.diarista),
-    priceGoalkeeper: goalkeeper,
+    priceGoalkeeper: v.goalkeepersExempt ? 0 : goalkeeper && goalkeeper > 0 ? goalkeeper : null,
     priceMonthly: parseCurrency(v.monthly),
-    goalkeepersExempt: goalkeeper <= 0,
+    goalkeepersExempt: v.goalkeepersExempt,
   };
 }
 
@@ -104,4 +130,17 @@ const styles = themed(() => StyleSheet.create({
     flex: 1,
     minWidth: 120,
   },
+  exemptRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.sm + 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    marginBottom: spacing.md,
+  },
+  exemptTitle: { color: colors.textPrimary, fontWeight: '700', fontSize: fonts.sizes.sm + 1 },
+  exemptText: { color: colors.textMuted, fontSize: fonts.sizes.xs + 1, marginTop: 2 },
 }));

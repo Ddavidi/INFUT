@@ -11,6 +11,7 @@ import { LivePeladaScreen } from '../screens/pelada/LivePeladaScreen';
 import { PostGameScreen } from '../screens/pelada/PostGameScreen';
 import { CreatePeladaScreen } from '../screens/pelada/CreatePeladaScreen';
 import { NotificationsScreen } from '../screens/home/NotificationsScreen';
+import { VerifyEmailScreen } from '../screens/auth/VerifyEmailScreen';
 import { ActivityIndicator, View } from 'react-native';
 import { colors, themeState } from '../constants/theme';
 
@@ -90,7 +91,7 @@ function AuthenticatedStack() {
 }
 
 export function RootNavigator() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, needsEmailVerification } = useAuth();
 
   if (isLoading) {
     return (
@@ -105,6 +106,10 @@ export function RootNavigator() {
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
+  }
+
+  if (needsEmailVerification) {
+    return <VerifyEmailScreen />;
   }
 
   return (

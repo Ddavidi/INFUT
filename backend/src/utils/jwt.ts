@@ -10,6 +10,8 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 export interface JwtPayload {
   userId: string;
   email: string;
+  /** false enquanto o e-mail nao foi confirmado (tokens antigos nao tem o campo) */
+  ev?: boolean;
 }
 
 export function generateToken(payload: JwtPayload): string {

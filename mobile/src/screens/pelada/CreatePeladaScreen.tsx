@@ -22,7 +22,7 @@ import {
   parseDurationHours,
 } from '../../utils/dateTime';
 import { useResponsive } from '../../hooks/useResponsive';
-import { PriceFields, PriceFieldsValue, priceFieldsToPayload } from '../../components/pelada/PriceFields';
+import { PriceFields, PriceFieldsValue, priceFieldsToPayload, EMPTY_PRICES } from '../../components/pelada/PriceFields';
 import { isValidHttpUrl, parseDateTimeBR, parseIntOrNull } from '../../utils/masks';
 
 type Props = {
@@ -49,7 +49,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
   const [location, setLocation] = useState('');
   const [locationAddress, setLocationAddress] = useState('');
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
-  const [prices, setPrices] = useState<PriceFieldsValue>({ diarista: '', goalkeeper: '', monthly: '' });
+  const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
   const [playersPerTeam, setPlayersPerTeam] = useState('5');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
@@ -68,7 +68,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
     setLocation('');
     setLocationAddress('');
     setWhatsappGroupUrl('');
-    setPrices({ diarista: '', goalkeeper: '', monthly: '' });
+    setPrices(EMPTY_PRICES);
     setMaxPlayers('');
     setPlayersPerTeam('5');
     setCancelDeadlineHours('4');

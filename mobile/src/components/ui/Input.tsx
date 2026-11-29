@@ -1,6 +1,6 @@
 // Reusable Input component — Night Pitch Recessed Field (com mascaras de digitacao)
 import React, { useState } from 'react';
-import { View, TextInput, Text, StyleSheet, TextInputProps } from 'react-native';
+import { View, TextInput, Text, StyleSheet, TextInputProps, Platform } from 'react-native';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 import { applyMask, maskInteger, MaskType, MASK_DEFAULTS } from '../../utils/masks';
 
@@ -53,8 +53,10 @@ export function Input({
       style={[
         styles.input,
         prefix ? styles.inputWithPrefix : null,
-        isFocused && styles.inputFocused,
-        error ? styles.inputError : null,
+        // com prefixo a borda fica no contorno de fora; o campo de dentro nao ganha borda nem contorno proprio
+        !prefix && isFocused && styles.inputFocused,
+        !prefix && error ? styles.inputError : null,
+        Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
         style,
       ]}
       placeholderTextColor={colors.textMuted}
@@ -125,12 +127,15 @@ const styles = themed(() => StyleSheet.create({
   },
   inputWithPrefix: {
     flex: 1,
+    minWidth: 0,
+    width: '100%',
     borderWidth: 0,
     backgroundColor: 'transparent',
     paddingLeft: spacing.xs,
   },
   prefixWrap: {
     flexDirection: 'row',
+    overflow: 'hidden',
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderWidth: 1,

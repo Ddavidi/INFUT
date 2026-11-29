@@ -3,6 +3,22 @@ import prisma from '../utils/prisma';
 import { hashPassword, comparePassword } from '../utils/password';
 import { generateToken } from '../utils/jwt';
 import { RegisterInput, LoginInput } from '../schemas/auth.schema';
+import { isMailConfigured, sendMail } from '../utils/mailer';
+import {
+  canResend,
+  checkCode,
+  CODE_TTL_MS,
+  generateCode,
+  hashCode,
+  verificationEmail,
+} from './emailVerification';
+
+function httpError(message: string, statusCode: number, extra: Record<string, unknown> = {}) {
+  const error: any = new Error(message);
+  error.statusCode = statusCode;
+  Object.assign(error, extra);
+  return error;
+}
 
 export function normalizeInstagram(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -38,6 +54,7 @@ export class AuthService {
         instagram: normalizeInstagram(data.instagram),
         favoriteTeam: data.favoriteTeam?.trim() || null,
         idol: data.idol?.trim() || null,
+        emailVerifyRequired: isMailConfigured(),
       },
       select: {
         id: true,
@@ -54,10 +71,83 @@ export class AuthService {
       },
     });
 
-    // Gerar token
-    const token = generateToken({ userId: user.id, email: user.email });
+    const verifyRequired = isMailConfigured();
+    if (verifyRequired) {
+      await this.sendVerificationCode(user.id).catch((error) => {
+        console.error('[email] falha ao enviar codigo no cadastro', error);
+      });
+    }
 
-    return { user, token };
+    const token = generateToken({ userId: user.id, email: user.email, ...(verifyRequired ? { ev: false } : {}) });
+    return { user: { ...user, emailVerified: !verifyRequired }, token };
+  }
+
+  /** Gera e envia um novo codigo (respeita 1 minuto entre envios). */
+  async sendVerificationCode(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw httpError('Usuario nao encontrado', 404);
+    if (!user.emailVerifyRequired) return { alreadyVerified: true, waitMs: 0 };
+    const waitMs = canResend(user.emailCodeSentAt);
+    if (waitMs > 0) throw httpError(`Aguarde ${Math.ceil(waitMs / 1000)}s para pedir outro código.`, 429, { waitMs });
+    const code = generateCode();
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        emailCodeHash: hashCode(userId, code),
+        emailCodeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
+        emailCodeAttempts: 0,
+        emailCodeSentAt: new Date(),
+      },
+    });
+    const mail = verificationEmail(user.name, code);
+    await sendMail({ to: user.email, ...mail });
+    return { alreadyVerified: false, waitMs: 0 };
+  }
+
+  /** Confere o codigo; certo devolve um token novo, ja com o e-mail confirmado. */
+  async verifyEmail(userId: string, code: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw httpError('Usuario nao encontrado', 404);
+    if (user.emailVerifyRequired) {
+      const result = checkCode(
+        { userId, codeHash: user.emailCodeHash, expiresAt: user.emailCodeExpiresAt, attempts: user.emailCodeAttempts },
+        code
+      );
+      if (result !== 'OK') {
+        if (result === 'WRONG') {
+          await prisma.user.update({ where: { id: userId }, data: { emailCodeAttempts: { increment: 1 } } });
+        }
+        const messages: Record<string, string> = {
+          WRONG: 'Código incorreto. Confira o e-mail e tente de novo.',
+          EXPIRED: 'Esse código venceu. Peça um novo.',
+          TOO_MANY: 'Muitas tentativas. Peça um novo código.',
+          NO_CODE: 'Peça um código para confirmar seu e-mail.',
+        };
+        throw httpError(messages[result], 400, { code: `CODE_${result}` });
+      }
+      await prisma.user.update({
+        where: { id: userId },
+        data: { emailVerifyRequired: false, emailCodeHash: null, emailCodeExpiresAt: null, emailCodeAttempts: 0 },
+      });
+    }
+    const token = generateToken({ userId: user.id, email: user.email });
+    return { token, user: { ...this.publicUser(user), emailVerified: true } };
+  }
+
+  private publicUser(user: any) {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      sport: user.sport,
+      position: user.position,
+      photoUrl: user.photoUrl,
+      region: user.region,
+      instagram: user.instagram,
+      favoriteTeam: user.favoriteTeam,
+      idol: user.idol,
+      createdAt: user.createdAt,
+    };
   }
 
   async login(data: LoginInput) {
@@ -81,11 +171,16 @@ export class AuthService {
       throw error;
     }
 
-    // Gerar token
-    const token = generateToken({ userId: user.id, email: user.email });
+    // Gerar token (sem e-mail confirmado, o token so serve para confirmar)
+    const token = generateToken({
+      userId: user.id,
+      email: user.email,
+      ...(user.emailVerifyRequired ? { ev: false } : {}),
+    });
 
     return {
       user: {
+        emailVerified: !user.emailVerifyRequired,
         id: user.id,
         name: user.name,
         email: user.email,

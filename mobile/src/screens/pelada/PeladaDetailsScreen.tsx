@@ -627,11 +627,15 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     >
       <View style={styles.whoAvatars}>
         {allConfirmed.slice(0, 4).map((p, i) => (
-          <View key={p.id} style={[styles.whoAvatar, i > 0 && { marginLeft: -8 }]}>
-            <Text style={styles.whoAvatarText}>
-              {(p.displayName || '?').split(' ').map((w) => w.charAt(0)).slice(0, 2).join('').toUpperCase()}
-            </Text>
-          </View>
+          <Avatar
+            key={p.id}
+            name={p.displayName || '?'}
+            photoUrl={p.user?.photoUrl}
+            size={32}
+            borderColor={colors.surface}
+            borderWidth={2}
+            style={i > 0 ? { marginLeft: -8 } : undefined}
+          />
         ))}
       </View>
       <View style={{ flex: 1, gap: 2 }}>
@@ -1713,15 +1717,12 @@ function PlayerRow({
           ? 'Convidado'
           : null;
 
-  const initial = (player.displayName || 'J').charAt(0).toUpperCase();
   const paymentBadge = showPayment ? getPaymentLabel(player.paymentStatus) : null;
 
   return (
     <View style={styles.playerRow}>
       <View style={styles.playerLeft}>
-        <View style={styles.playerAvatar}>
-          <Text style={styles.playerAvatarText}>{initial}</Text>
-        </View>
+        <Avatar name={player.displayName || 'J'} photoUrl={player.user?.photoUrl} size={34} borderColor={colors.borderStrong} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.playerName} numberOfLines={1}>
             {index}. {player.displayName}

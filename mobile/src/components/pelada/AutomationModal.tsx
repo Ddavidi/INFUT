@@ -109,6 +109,7 @@ export function AutomationModal({ visible, pelada, onClose, onSaved }: Props) {
                   onValueChange={(v) => setValue((s) => ({ ...s, paymentReminder: v }))}
                   trackColor={{ true: colors.primary, false: colors.surfaceLight }}
                   thumbColor="#FFFFFF"
+          {...({ activeThumbColor: "#FFFFFF" } as any)}
                   accessibilityLabel="Lembrete automático do Pix"
                 />
               </View>

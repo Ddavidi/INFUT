@@ -162,7 +162,6 @@ export function ManageMembersScreen({ navigation, route }: Props) {
   const declined = pelada.players.filter((p) => p.status === 'DECLINED');
 
   function renderMemberCard(player: PeladaPlayer, index: number) {
-    const initial = (player.displayName || 'J').charAt(0).toUpperCase();
     const isMensalista = player.memberType === 'MENSALISTA';
     const roleLabel =
       player.role === 'ORGANIZER'
