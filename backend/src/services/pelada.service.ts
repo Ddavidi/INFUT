@@ -1,6 +1,7 @@
 // src/services/pelada.service.ts
 import crypto from 'crypto';
 import prisma from '../utils/prisma';
+import { notificationService } from './notification.service';
 import {
   AddGuestInput,
   BatchCheckinInput,
@@ -659,10 +660,37 @@ export class PeladaService {
     return pelada;
   }
 
+  // ---------- notificacoes ----------
+  private async confirmedUserIds(peladaId: string): Promise<string[]> {
+    const rows = await prisma.peladaPlayer.findMany({
+      where: { peladaId, status: 'CONFIRMED', userId: { not: null } },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId as string);
+  }
+
+  private async managerUserIds(peladaId: string): Promise<string[]> {
+    const p = await prisma.pelada.findUnique({
+      where: { id: peladaId },
+      select: { organizerId: true, players: { where: { role: 'CO_ORGANIZER' }, select: { userId: true } } },
+    });
+    if (!p) return [];
+    return [p.organizerId, ...p.players.map((x) => x.userId).filter((id): id is string => Boolean(id))];
+  }
+
+  private formatWhenBrasilia(date: Date): string {
+    const local = new Date(date.getTime() - 3 * 60 * 60 * 1000);
+    const dd = String(local.getUTCDate()).padStart(2, '0');
+    const mm = String(local.getUTCMonth() + 1).padStart(2, '0');
+    const hh = String(local.getUTCHours()).padStart(2, '0');
+    const mi = String(local.getUTCMinutes()).padStart(2, '0');
+    return `${dd}/${mm} às ${hh}:${mi}`;
+  }
+
   private async promoteFromWaitlistIfPossible(peladaId: string) {
     const pelada = await prisma.pelada.findUnique({
       where: { id: peladaId },
-      select: { id: true, maxPlayers: true },
+      select: { id: true, maxPlayers: true, title: true },
     });
     if (!pelada) return;
 
@@ -688,6 +716,16 @@ export class PeladaService {
       where: { id: { in: toPromote.map((p) => p.id) } },
       data: { status: 'CONFIRMED' },
     });
+
+    await notificationService.notify(
+      toPromote.map((p) => p.userId),
+      {
+        type: 'PROMOTED_FROM_WAITLIST',
+        title: 'Abriu vaga: você está confirmado',
+        body: `${pelada.title}: você saiu da lista de espera e vai jogar.`,
+        peladaId,
+      }
+    );
   }
 
   private deduplicateBySeries(peladas: any[]): any[] {
@@ -1258,6 +1296,28 @@ export class PeladaService {
       where: { id: playerRecordId },
       data: { paymentStatus },
     });
+
+    if (paymentStatus === 'PAID' && isManager && record.userId && record.userId !== actorUserId) {
+      await notificationService.notify([record.userId], {
+        type: 'PAYMENT_CONFIRMED',
+        title: 'Pix confirmado',
+        body: `${pelada.title}: o organizador confirmou que recebeu o seu pagamento.`,
+        peladaId,
+      });
+    }
+    if (paymentStatus === 'WAITING_CONFIRMATION' && !isManager) {
+      const actor = await prisma.user.findUnique({ where: { id: actorUserId }, select: { name: true } });
+      await notificationService.notify(
+        await this.managerUserIds(peladaId),
+        {
+          type: 'PAYMENT_REPORTED',
+          title: 'Pix para confirmar',
+          body: `${actor?.name || 'Um jogador'} avisou que fez o Pix da ${pelada.title}. Confira e confirme no Caixa.`,
+          peladaId,
+        },
+        { excludeUserId: actorUserId }
+      );
+    }
 
     return this.getById(peladaId, actorUserId);
   }
@@ -2243,6 +2303,7 @@ export class PeladaService {
   ) {
     const pelada = await this.ensureCanManage(peladaId, actorUserId);
     const envelope = this.parseTeamsEnvelope(pelada);
+    const wasClosed = envelope.votingStatus === 'CLOSED';
     envelope.votingStatus = votingStatus;
 
     await prisma.pelada.update({
@@ -2250,7 +2311,21 @@ export class PeladaService {
       data: { teamsJson: JSON.stringify(envelope) },
     });
 
-    return this.getById(peladaId, actorUserId);
+    const result: any = await this.getById(peladaId, actorUserId);
+    if (votingStatus === 'CLOSED' && !wasClosed) {
+      const mvp = result?.mvpRanking?.[0]?.displayName;
+      await notificationService.notify(
+        await this.confirmedUserIds(peladaId),
+        {
+          type: 'MVP_REVEALED',
+          title: mvp ? `MVP: ${mvp}` : 'Resultado do MVP',
+          body: `${pelada.title}: a votação acabou. Veja o resumo do dia e a resenha.`,
+          peladaId,
+        },
+        { excludeUserId: actorUserId }
+      );
+    }
+    return result;
   }
 
   async drawTeams(peladaId: string, actorUserId: string, input: DrawTeamsInput) {
@@ -2690,6 +2765,26 @@ export class PeladaService {
       },
     });
 
+    if (input.status !== pelada.status && (input.status === 'IN_PROGRESS' || input.status === 'FINISHED')) {
+      await notificationService.notify(
+        await this.confirmedUserIds(peladaId),
+        input.status === 'IN_PROGRESS'
+          ? {
+            type: 'GAME_STARTED',
+            title: 'A pelada começou',
+            body: `${pelada.title}: acompanhe o placar e quem está em campo.`,
+            peladaId,
+          }
+          : {
+            type: 'VOTING_OPEN',
+            title: 'Votação do MVP aberta',
+            body: `${pelada.title}: vote no craque do dia.`,
+            peladaId,
+          },
+        { excludeUserId: actorUserId }
+      );
+    }
+
     return this.getById(peladaId, actorUserId);
   }
 
@@ -2829,6 +2924,23 @@ export class PeladaService {
         },
       });
     });
+
+    const seriesForNotify = created.seriesId || created.id;
+    const members = await prisma.peladaPlayer.findMany({
+      where: { pelada: { OR: [{ id: seriesForNotify }, { seriesId: seriesForNotify }] }, userId: { not: null } },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    await notificationService.notify(
+      members.map((m) => m.userId),
+      {
+        type: 'NEW_EDITION',
+        title: `Lista aberta: ${created.title}`,
+        body: `${this.formatWhenBrasilia(created.dateTime)} · ${created.location}. Confirme sua presença.`,
+        peladaId: created.id,
+      },
+      { excludeUserId: actorUserId }
+    );
 
     return this.getById(created.id, actorUserId);
   }

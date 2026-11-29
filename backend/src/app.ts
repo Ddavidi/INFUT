@@ -4,6 +4,8 @@ import cors from 'cors';
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
 import peladaRoutes from './routes/pelada.routes';
+import notificationRoutes from './routes/notification.routes';
+import cronRoutes from './routes/cron.routes';
 import { errorMiddleware } from './middlewares/error.middleware';
 
 const app = express();
@@ -22,6 +24,8 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/peladas', peladaRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/cron', cronRoutes);
 
 // Error handler (deve ser o ultimo)
 app.use(errorMiddleware);

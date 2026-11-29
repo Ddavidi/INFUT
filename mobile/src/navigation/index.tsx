@@ -10,6 +10,7 @@ import { ManageMembersScreen } from '../screens/pelada/ManageMembersScreen';
 import { LivePeladaScreen } from '../screens/pelada/LivePeladaScreen';
 import { PostGameScreen } from '../screens/pelada/PostGameScreen';
 import { CreatePeladaScreen } from '../screens/pelada/CreatePeladaScreen';
+import { NotificationsScreen } from '../screens/home/NotificationsScreen';
 import { ActivityIndicator, View } from 'react-native';
 import { colors, themeState } from '../constants/theme';
 
@@ -20,6 +21,7 @@ export type AppStackParamList = {
   LivePelada: { peladaId: string; openConfigOnStart?: boolean };
   PostGame: { peladaId: string };
   CreatePelada: undefined;
+  Notifications: undefined;
 };
 
 const AppStack = createNativeStackNavigator<AppStackParamList>();
@@ -77,6 +79,11 @@ function AuthenticatedStack() {
         name="CreatePelada"
         component={CreatePeladaScreen}
         options={{ animation: 'slide_from_bottom' }}
+      />
+      <AppStack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{ animation: 'slide_from_right', title: 'Notificações' }}
       />
     </AppStack.Navigator>
   );

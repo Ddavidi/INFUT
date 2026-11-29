@@ -37,6 +37,8 @@ import {
 } from '../../utils/peladaState';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useAuth } from '../../hooks/useAuth';
+import { useUnreadNotifications } from '../../hooks/useUnreadNotifications';
+import { refreshWebPushSubscription, takePeladaIdFromUrl } from '../../utils/webPush';
 import { FadeInView, ScalePressable, PulseDot } from '../../components/ui/Motion';
 
 type Props = {
@@ -249,6 +251,15 @@ export function FeedScreen({ navigation }: Props) {
     }, [loadPeladas])
   );
 
+  const unreadNotifications = useUnreadNotifications();
+
+  // Toque numa notificacao abre o app em /?pelada=<id>
+  useEffect(() => {
+    const peladaId = takePeladaIdFromUrl();
+    if (peladaId) navigation.navigate('PeladaDetails', { peladaId });
+    refreshWebPushSubscription();
+  }, [navigation]);
+
   useEffect(() => {
     const codeFromUrl = getInviteCodeFromUrl();
     if (!codeFromUrl) return;
@@ -341,6 +352,25 @@ export function FeedScreen({ navigation }: Props) {
             <Ionicons name="download-outline" size={19} color={colors.textPrimary} />
           </TouchableOpacity>
         )}
+        <TouchableOpacity
+          style={styles.iconBtn}
+          onPress={() => navigation.navigate('Notifications')}
+          accessibilityRole="button"
+          accessibilityLabel={
+            unreadNotifications > 0 ? `Notificações, ${unreadNotifications} não lidas` : 'Notificações'
+          }
+        >
+          <Ionicons
+            name={unreadNotifications > 0 ? 'notifications' : 'notifications-outline'}
+            size={19}
+            color={colors.textPrimary}
+          />
+          {unreadNotifications > 0 && (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeText}>{unreadNotifications > 9 ? '9+' : unreadNotifications}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
         <ScalePressable
           style={styles.createBtn}
           onPress={() => navigation.navigate('CreatePelada')}
@@ -545,6 +575,21 @@ const styles = themed(() =>
       justifyContent: 'center',
     },
     iconBtnActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    bellBadge: {
+      position: 'absolute',
+      top: -5,
+      right: -5,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 4,
+      borderRadius: 9,
+      backgroundColor: colors.error,
+      borderWidth: 2,
+      borderColor: colors.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bellBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', lineHeight: 12 },
     createBtn: {
       height: 44,
       paddingHorizontal: 14,

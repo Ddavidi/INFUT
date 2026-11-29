@@ -93,3 +93,33 @@ model PeladaPlayer {
   @@unique([peladaId, userId])
   @@map("pelada_players")
 }
+
+/// Notificacoes que aparecem no sino do app (e disparam push quando o usuario ativou)
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  type      String
+  title     String
+  body      String
+  peladaId  String?   @map("pelada_id")
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+/// Aparelhos que aceitaram notificacoes no celular (WEB = Web Push do PWA, EXPO = app nativo)
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  kind      String
+  endpoint  String   @unique
+  p256dh    String?
+  auth      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}

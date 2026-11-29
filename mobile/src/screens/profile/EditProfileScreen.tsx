@@ -20,6 +20,7 @@ import { showConfirm, showMessage } from '../../utils/alerts';
 import { useResponsive } from '../../hooks/useResponsive';
 import { Avatar } from '../../components/ui/Avatar';
 import { PalettePicker } from '../../components/profile/PalettePicker';
+import { PushSettingsCard } from '../../components/PushSettingsCard';
 import { PlayerCard } from '../../components/profile/PlayerCard';
 import { Achievements } from '../../components/profile/Achievements';
 import {
@@ -259,6 +260,9 @@ export function EditProfileScreen() {
           style={{ marginTop: spacing.lg }}
         />
       </View>
+
+      {/* Notificações */}
+      <PushSettingsCard />
 
       {/* Aparência */}
       <View style={styles.formCard}>

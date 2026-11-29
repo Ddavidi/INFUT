@@ -30,3 +30,17 @@ A URL de Preview é protegida pela Vercel (só abre logado na conta dona do proj
 - Backend: `cd backend && npm run dev` (precisa de `DATABASE_URL` de um banco de teste no `backend/.env`; nunca a de produção).
 - App web: `cd mobile && npm run web`. Sem `EXPO_PUBLIC_API_URL`, o app usa `http://localhost:3333/api` e avisa no console se o backend local estiver fora do ar.
 - Testes: `npm test` dentro de `backend` e de `mobile`.
+
+## Notificações (variáveis de ambiente)
+
+O sino funciona sem configuração nenhuma. O push no celular e o lembrete diário precisam destas variáveis na Vercel:
+
+| Variável | Para quê | Preview | Produção |
+| --- | --- | --- | --- |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Assinar o Web Push do PWA (gerar com `npx web-push generate-vapid-keys`) | configurada | falta |
+| `VAPID_SUBJECT` | Contato do remetente do push (`https://infut.vercel.app`) | configurada | falta |
+| `CRON_SECRET` | A Vercel envia em `Authorization: Bearer` ao chamar `/api/cron/daily` | configurada | falta |
+
+O cron está em `vercel.json` (`0 12 * * *` = 9h em Brasília). A Vercel só roda cron em produção; no Preview dá para chamar na mão com `vercel curl` e o header `Authorization: Bearer <CRON_SECRET>`.
+
+No iPhone o push só chega com o app instalado na tela de início (iOS 16.4+). Push no app nativo (Android/iOS pela loja) depende do `projectId` do EAS e das credenciais do Firebase.
