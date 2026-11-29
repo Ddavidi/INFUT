@@ -116,7 +116,7 @@ export async function updatePlayerCheckin(
 export async function updatePlayerStats(
   peladaId: string,
   playerId: string,
-  data: { goals: number; assists: number }
+  data: { goals: number; assists: number; ownGoals?: number }
 ): Promise<Pelada> {
   const response = await api.patch(`/peladas/${peladaId}/players/${playerId}/stats`, data);
   return response.data;
@@ -277,5 +277,11 @@ export async function adjustPeladaTeams(peladaId: string, input: AdjustTeamsActi
 /** Ranking da edicao e da pelada no geral (todas as edicoes da serie) */
 export async function getPeladaRanking(peladaId: string): Promise<PeladaRanking> {
   const response = await api.get(`/peladas/${peladaId}/ranking`);
+  return response.data;
+}
+
+/** Desfaz a ultima partida encerrada (placar, rotacao e vitorias) */
+export async function undoLastPeladaMatch(peladaId: string): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/matches/undo`);
   return response.data;
 }

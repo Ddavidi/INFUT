@@ -29,7 +29,10 @@ import { formatPeladaSchedule } from '../../utils/dateTime';
 import { buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Avatar } from '../../components/ui/Avatar';
+import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PostGame'>;
 
@@ -51,6 +54,10 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [expandRankingList, setExpandRankingList] = useState(false);
   const [expandMatches, setExpandMatches] = useState(true);
   const [showAllStats, setShowAllStats] = useState(false);
+  useEscapeKey(showVoteModal || showAbsenceModal, () => {
+    setShowVoteModal(false);
+    setShowAbsenceModal(false);
+  });
 
   const loadPelada = useCallback(async () => {
     try {
@@ -181,7 +188,7 @@ export function PostGameScreen({ navigation, route }: Props) {
           highlights
             .map(
               (p, idx) =>
-                `${idx + 1}. ${p.displayName} — ${p.goals}G • ${p.assists}A • ${p.wins}V`
+                `${idx + 1}. ${p.displayName} — ${p.goals}G • ${p.assists}A • ${p.wins}V${p.ownGoals ? ` • ${p.ownGoals} contra` : ''}`
             )
             .join('\n')
         : '';
@@ -289,263 +296,283 @@ export function PostGameScreen({ navigation, route }: Props) {
     );
   });
 
+  const photoOf = (playerId: string) => allConfirmed.find((p) => p.id === playerId)?.user?.photoUrl;
+  const totalGoals = pelada.matches.reduce((n, m) => n + m.scoreA + m.scoreB, 0);
+  const topBy = (key: 'goals' | 'assists' | 'wins') => {
+    const best = [...allConfirmed].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0];
+    return best && (best[key] || 0) > 0 ? best : null;
+  };
+  const artilheiro = topBy('goals');
+  const garcom = topBy('assists');
+  const vencedor = topBy('wins');
+  const mvp = !isVotingOpen && pelada.mvpRanking.length > 0 ? pelada.mvpRanking[0] : null;
+  const mvpPlayer = mvp ? allConfirmed.find((p) => p.id === mvp.playerId) : null;
+
   const mvpColumn = (
     <>
       {isVotingOpen ? (
-        <View style={styles.stepBannerCard}>
-          <View style={styles.stepTopRow}>
-            <Text style={styles.stepEyebrow}>
-              {hasVotedMvp ? 'ETAPA 2 DE 2 • VOTO REGISTRADO' : 'ETAPA 1 DE 2 • VOTAÇÃO DO MVP'}
-            </Text>
-            <Text style={styles.voteProgressCount}>
-              {votesCast}/{eligibleCount} voto(s)
+        <View style={styles.pgCard}>
+          <View style={styles.pgHeadRow}>
+            <Ionicons name="trophy-outline" size={18} color={colors.gold} />
+            <Text style={styles.pgTitle}>Votação do MVP</Text>
+            <Text style={styles.pgMeta}>
+              {votesCast} de {eligibleCount} votaram
             </Text>
           </View>
-
-          <Text style={styles.stepTitle}>
-            {hasVotedMvp ? `Seu voto: ${myMvpTarget?.displayName || 'Registrado'}` : 'Votação de MVP Aberta'}
-          </Text>
-
-          <Text style={styles.stepSubtitle}>
-            {hasVotedMvp
-              ? 'O vencedor permanece oculto até todos votarem ou o organizador encerrar a votação.'
-              : 'Os votos são secretos. O MVP só será revelado após o encerramento da votação.'}
-          </Text>
-
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${voteProgressPct}%` }]} />
           </View>
 
+          {hasVotedMvp && myMvpTarget ? (
+            <View style={styles.pgMyVote}>
+              <Avatar name={myMvpTarget.displayName} photoUrl={myMvpTarget.user?.photoUrl} size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.pgMyVoteLabel}>Seu voto</Text>
+                <Text style={styles.pgMyVoteName}>{myMvpTarget.displayName}</Text>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.pgText}>
+              Os votos são secretos. O MVP aparece quando o organizador encerrar a votação.
+            </Text>
+          )}
+
           <View style={styles.votingButtonsStack}>
             {canVote && (
               <TouchableOpacity
-                style={[styles.primaryActionBtn, hasVotedMvp && styles.secondaryActionBtn]}
+                style={hasVotedMvp ? styles.pgSecondaryBtn : styles.pgPrimaryBtn}
                 onPress={() => {
                   setVoteSearch('');
                   setShowVoteModal(true);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={hasVotedMvp ? 'Alterar meu voto de MVP' : 'Abrir votação de MVP'}
+                accessibilityLabel={hasVotedMvp ? 'Alterar meu voto de MVP' : 'Votar no MVP'}
               >
-                <Text style={hasVotedMvp ? styles.secondaryActionBtnText : styles.primaryActionBtnText}>
-                  {hasVotedMvp ? 'Alterar Meu Voto no MVP' : 'Votar no MVP da Pelada'}
+                <Text style={hasVotedMvp ? styles.pgSecondaryText : styles.pgPrimaryText}>
+                  {hasVotedMvp ? 'Mudar meu voto' : 'Votar no MVP'}
                 </Text>
               </TouchableOpacity>
             )}
-
             {canManage && (
               <TouchableOpacity
-                style={hasVotedMvp ? styles.primaryActionBtn : styles.secondaryActionBtn}
+                style={hasVotedMvp ? styles.pgPrimaryBtn : styles.pgSecondaryBtn}
                 disabled={actionLoading}
                 onPress={handleCloseVoting}
                 accessibilityRole="button"
-                accessibilityLabel="Encerrar votação e revelar MVP"
+                accessibilityLabel="Encerrar votação e revelar o MVP"
               >
-                <Text
-                  style={
-                    hasVotedMvp ? styles.primaryActionBtnText : styles.secondaryActionBtnText
-                  }
-                >
-                  Encerrar Votação e Revelar Vencedor
+                <Text style={hasVotedMvp ? styles.pgPrimaryText : styles.pgSecondaryText}>
+                  Encerrar votação e revelar o MVP
                 </Text>
               </TouchableOpacity>
             )}
           </View>
         </View>
       ) : (
-        <>
-          <View style={styles.winnersHighlightCard}>
-            <View style={styles.stepTopRow}>
-              <Text style={styles.winnersEyebrow}>RESULTADO OFICIAL • MVP DA PELADA</Text>
-              <Text style={styles.voteProgressCount}>{votesCast} voto(s)</Text>
-            </View>
-
-            {pelada.mvpRanking.length > 0 ? (
-              <View style={styles.winnerRow}>
-                <View style={styles.winnerBadge}>
-                  <Text style={styles.winnerBadgeText}>MVP</Text>
+        <View style={[styles.pgCard, styles.pgMvpCard]}>
+          {mvp ? (
+            <>
+              <View style={styles.pgMvpTop}>
+                <View>
+                  <Avatar
+                    name={mvp.displayName}
+                    photoUrl={photoOf(mvp.playerId)}
+                    size={84}
+                    borderColor={colors.gold}
+                    borderWidth={3}
+                  />
+                  <View style={styles.pgCrown}>
+                    <MaterialCommunityIcons name="crown" size={18} color="#1A1400" />
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.winnerName}>{pelada.mvpRanking[0].displayName}</Text>
-                  <Text style={styles.winnerVotes}>
-                    {pelada.mvpRanking[0].votes} voto(s) computado(s)
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.pgMvpLabel}>MVP da pelada</Text>
+                  <Text style={styles.pgMvpName}>{mvp.displayName}</Text>
+                  <Text style={styles.pgMeta}>
+                    {mvp.votes} {mvp.votes === 1 ? 'voto' : 'votos'}
+                    {mvpPlayer ? ` · ${mvpPlayer.goals} G · ${mvpPlayer.assists} A · ${mvpPlayer.wins} V` : ''}
                   </Text>
                 </View>
               </View>
-            ) : (
-              <Text style={styles.emptyText}>Nenhum voto foi registrado nesta pelada.</Text>
-            )}
-
-            {pelada.mvpRanking.length > 1 && (
-              <TouchableOpacity
-                style={styles.accordionSubBtn}
-                onPress={() => setExpandRankingList((v) => !v)}
-              >
-                <Text style={styles.accordionSubBtnText}>
-                  {expandRankingList
-                    ? 'Ocultar classificação de votos ▴'
-                    : `Ver classificação completa (${pelada.mvpRanking.length}) ▾`}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            {expandRankingList && pelada.mvpRanking.length > 0 && (
-              <View style={styles.rankListBox}>
-                {pelada.mvpRanking.map((entry, idx) => (
-                  <View key={entry.playerId} style={styles.rankRow}>
-                    <Text style={styles.rankName}>
-                      {idx + 1}º {entry.displayName}
-                    </Text>
-                    <Text style={styles.rankVotes}>{entry.votes} voto(s)</Text>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-
+              {pelada.mvpRanking.length > 1 ? (
+                <View style={styles.pgPodium}>
+                  {pelada.mvpRanking.slice(1, expandRankingList ? undefined : 3).map((entry, idx) => (
+                    <View key={entry.playerId} style={styles.pgPodiumRow}>
+                      <Text style={styles.pgPodiumPos}>{idx + 2}º</Text>
+                      <Avatar name={entry.displayName} photoUrl={photoOf(entry.playerId)} size={28} />
+                      <Text style={styles.pgPodiumName} numberOfLines={1}>
+                        {entry.displayName}
+                      </Text>
+                      <Text style={styles.pgMeta}>
+                        {entry.votes} {entry.votes === 1 ? 'voto' : 'votos'}
+                      </Text>
+                    </View>
+                  ))}
+                  {pelada.mvpRanking.length > 3 ? (
+                    <TouchableOpacity onPress={() => setExpandRankingList((v) => !v)} accessibilityRole="button">
+                      <Text style={styles.pgLink}>
+                        {expandRankingList ? 'Mostrar menos' : `Ver todos os ${pelada.mvpRanking.length} votados`}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
+            </>
+          ) : (
+            <Text style={styles.pgText}>Ninguém votou nesta pelada.</Text>
+          )}
           {canManage && (
-            <TouchableOpacity style={styles.reopenBtn} onPress={handleReopenVoting}>
-              <Text style={styles.reopenBtnText}>Reabrir Votação de MVP</Text>
+            <TouchableOpacity onPress={handleReopenVoting} accessibilityRole="button">
+              <Text style={styles.pgLink}>Reabrir votação</Text>
             </TouchableOpacity>
           )}
-        </>
-      )}
-
-      {/* Weekly Cycle + Reopen Live (placed compactly) */}
-      {canManage && (
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Ciclo Semanal</Text>
-          <Text style={styles.helperText}>
-            Crie a edição da próxima semana (+7 dias) mantendo o código #{pelada.inviteCode}, os
-            membros e todas as regras configuradas.
-          </Text>
-          <TouchableOpacity
-            style={styles.nextCycleBtn}
-            disabled={actionLoading}
-            onPress={handleStartNextCycle}
-            accessibilityRole="button"
-            accessibilityLabel="Preparar próxima pelada em 7 dias"
-          >
-            <Text style={styles.nextCycleBtnText}>Preparar Próxima Pelada (+7 dias)</Text>
-          </TouchableOpacity>
         </View>
       )}
+
+      <View style={styles.pgCard}>
+        <View style={styles.pgHeadRow}>
+          <Ionicons name="newspaper-outline" size={18} color={colors.textSecondary} />
+          <Text style={styles.pgTitle}>Resumo do dia</Text>
+          <Text style={styles.pgMeta}>
+            {pelada.matches.length} {pelada.matches.length === 1 ? 'partida' : 'partidas'} · {totalGoals}{' '}
+            {totalGoals === 1 ? 'gol' : 'gols'}
+          </Text>
+        </View>
+        <View style={styles.pgAwards}>
+          {[
+            { label: 'Artilheiro', icon: 'football' as const, player: artilheiro, value: artilheiro ? `${artilheiro.goals} gols` : '' },
+            { label: 'Garçom', icon: 'hand-left-outline' as const, player: garcom, value: garcom ? `${garcom.assists} assist.` : '' },
+            { label: 'Mais vitórias', icon: 'trophy-outline' as const, player: vencedor, value: vencedor ? `${vencedor.wins} vitórias` : '' },
+          ].map((a) => (
+            <View key={a.label} style={styles.pgAward}>
+              <Text style={styles.pgAwardLabel}>{a.label}</Text>
+              {a.player ? (
+                <>
+                  <Avatar name={a.player.displayName} photoUrl={a.player.user?.photoUrl} size={44} />
+                  <Text style={styles.pgAwardName} numberOfLines={1}>
+                    {a.player.displayName.split(' ')[0]}
+                  </Text>
+                  <Text style={styles.pgMeta}>{a.value}</Text>
+                </>
+              ) : (
+                <Text style={styles.pgMeta}>—</Text>
+              )}
+            </View>
+          ))}
+        </View>
+
+        {pelada.matches.length > 0 ? (
+          <>
+            <TouchableOpacity style={styles.accordionHeader} onPress={() => setExpandMatches((v) => !v)}>
+              <Text style={styles.subLabel}>Placares</Text>
+              <Text style={styles.accordionChevron}>{expandMatches ? '▴' : '▾'}</Text>
+            </TouchableOpacity>
+            {expandMatches &&
+              pelada.matches.map((m, i) => (
+                <View key={m.id} style={styles.pgScoreRow}>
+                  <Text style={styles.pgScoreIdx}>{i + 1}</Text>
+                  <Text style={[styles.pgScoreTeam, m.winner === m.teamAName && styles.pgScoreWinner]} numberOfLines={1}>
+                    {m.teamAName.replace(/^time\s+/i, '')}
+                  </Text>
+                  <Text style={styles.pgScoreNum}>
+                    {m.scoreA} – {m.scoreB}
+                  </Text>
+                  <Text
+                    style={[styles.pgScoreTeam, { textAlign: 'right' }, m.winner === m.teamBName && styles.pgScoreWinner]}
+                    numberOfLines={1}
+                  >
+                    {m.teamBName.replace(/^time\s+/i, '')}
+                  </Text>
+                </View>
+              ))}
+          </>
+        ) : null}
+
+        <TouchableOpacity
+          style={styles.pgShareBtn}
+          onPress={handleSharePostGameWhatsApp}
+          accessibilityRole="button"
+          accessibilityLabel="Mandar a resenha no WhatsApp"
+        >
+          <Ionicons name="logo-whatsapp" size={18} color="#25D366" />
+          <Text style={styles.pgSecondaryText}>Mandar a resenha no grupo</Text>
+        </TouchableOpacity>
+      </View>
     </>
   );
 
   const statsAndManageColumn = (
     <>
-      <View style={styles.sectionCard}>
-        <Text style={styles.sectionTitle}>Estatísticas da Pelada</Text>
-
-        {pelada.matches.length > 0 && (
-          <View style={styles.matchesSummaryBox}>
-            <TouchableOpacity
-              style={styles.accordionHeader}
-              onPress={() => setExpandMatches((v) => !v)}
-            >
-              <Text style={styles.subLabel}>
-                Placares registrados ({pelada.matches.length})
-              </Text>
-              <Text style={styles.accordionChevron}>{expandMatches ? '▴' : '▾'}</Text>
-            </TouchableOpacity>
-
-            {expandMatches &&
-              pelada.matches.map((m) => (
-                <View key={m.id} style={styles.matchHistoryRow}>
-                  <Text style={styles.matchScoreText}>
-                    {m.teamAName} {m.scoreA} x {m.scoreB} {m.teamBName}
-                  </Text>
-                  <View style={styles.winnerPill}>
-                    <Text style={styles.matchWinnerText}>
-                      {m.winner === 'EMPATE' ? 'Empate' : m.winner}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-          </View>
-        )}
-
-        <Text style={[styles.subLabel, { marginTop: pelada.matches.length > 0 ? spacing.sm : 0 }]}>
-          Destaques em campo:
-        </Text>
-        {sortedStats.length === 0 ? (
-          <Text style={styles.emptyText}>Nenhuma estatística registrada.</Text>
+      <View style={styles.pgCard}>
+        <View style={styles.pgHeadRow}>
+          <Ionicons name="stats-chart-outline" size={18} color={colors.textSecondary} />
+          <Text style={styles.pgTitle}>Destaques</Text>
+        </View>
+        {sortedStats.filter((p) => p.goals || p.assists || p.wins).length === 0 ? (
+          <Text style={styles.pgText}>Nenhuma estatística registrada.</Text>
         ) : (
           <>
             {displayedStats.map((player, idx) => (
-              <View key={player.id} style={styles.statLineRow}>
-                <Text style={styles.statRankNum}>{idx + 1}º</Text>
+              <View key={player.id} style={styles.pgStatRow}>
+                <Text style={styles.pgPodiumPos}>{idx + 1}</Text>
+                <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={32} />
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.playerName} numberOfLines={1}>
+                  <Text style={styles.pgPodiumName} numberOfLines={1}>
                     {player.displayName}
-                    {player.attendanceStatus === 'NO_SHOW' ? ' (Faltou)' : ''}
+                    {player.attendanceStatus === 'NO_SHOW' ? ' · faltou' : ''}
                   </Text>
-                  <Text style={styles.statsLabel}>
-                    {player.goals} gol(s) • {player.assists} assist. • {player.wins} vit.
+                  <Text style={styles.pgMeta}>
+                    {player.goals} G · {player.assists} A · {player.wins} V
+                    {player.ownGoals ? ` · ${player.ownGoals} contra` : ''}
                   </Text>
                 </View>
               </View>
             ))}
-
             {sortedStats.length > 5 && (
-              <TouchableOpacity
-                style={styles.accordionSubBtn}
-                onPress={() => setShowAllStats((v) => !v)}
-              >
-                <Text style={styles.accordionSubBtnText}>
-                  {showAllStats
-                    ? 'Mostrar apenas Top 5 ▴'
-                    : `Ver todos os ${sortedStats.length} atletas ▾`}
+              <TouchableOpacity onPress={() => setShowAllStats((v) => !v)} accessibilityRole="button">
+                <Text style={styles.pgLink}>
+                  {showAllStats ? 'Mostrar só os 5 primeiros' : `Ver todos os ${sortedStats.length}`}
                 </Text>
               </TouchableOpacity>
             )}
           </>
         )}
-
-        {!isVotingOpen && (
-          <TouchableOpacity
-            style={styles.whatsappShareBtn}
-            onPress={handleSharePostGameWhatsApp}
-            accessibilityRole="button"
-            accessibilityLabel="Compartilhar resenha pós-jogo e MVP no WhatsApp"
-          >
-            <Text style={styles.whatsappShareBtnText}>
-              Compartilhar Resenha e MVP no WhatsApp
-            </Text>
-          </TouchableOpacity>
-        )}
       </View>
 
       {canManage && (
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.sectionTitleNoMargin}>Controle de Faltas</Text>
-              <Text style={styles.helperTextNoMargin}>
-                {noShowCount === 0
-                  ? 'Nenhuma falta marcada entre os confirmados.'
-                  : `${noShowCount} jogador(es) marcado(s) como falta.`}
+        <View style={styles.pgCard}>
+          <View style={styles.pgHeadRow}>
+            <Ionicons name="options-outline" size={18} color={colors.textSecondary} />
+            <Text style={styles.pgTitle}>Organizador</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.pgPrimaryBtn}
+            disabled={actionLoading}
+            onPress={handleStartNextCycle}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir a próxima edição em 7 dias"
+          >
+            <Text style={styles.pgPrimaryText}>Abrir a próxima edição (+7 dias)</Text>
+          </TouchableOpacity>
+          <Text style={styles.pgText}>
+            Mantém o código #{pelada.inviteCode}, os membros e as regras. Esta edição fica no histórico.
+          </Text>
+          <View style={styles.pgOrgRow}>
+            <TouchableOpacity style={styles.pgSecondaryBtnSm} onPress={() => setShowAbsenceModal(true)} accessibilityRole="button">
+              <Text style={styles.pgSecondaryText}>
+                Faltas{noShowCount > 0 ? ` (${noShowCount})` : ''}
               </Text>
-            </View>
+            </TouchableOpacity>
             <TouchableOpacity
-              style={styles.compactOpenBtn}
-              onPress={() => setShowAbsenceModal(true)}
+              style={styles.pgSecondaryBtnSm}
+              disabled={actionLoading}
+              onPress={handleReopenLive}
+              accessibilityRole="button"
             >
-              <Text style={styles.compactOpenBtnText}>Gerenciar</Text>
+              <Text style={styles.pgSecondaryText}>Reabrir ao vivo</Text>
             </TouchableOpacity>
           </View>
         </View>
-      )}
-
-      {canManage && (
-        <TouchableOpacity
-          style={styles.reopenBtn}
-          disabled={actionLoading}
-          onPress={handleReopenLive}
-        >
-          <Text style={styles.reopenBtnText}>Reabrir Pelada ao Vivo</Text>
-        </TouchableOpacity>
       )}
     </>
   );
@@ -565,31 +592,21 @@ export function PostGameScreen({ navigation, route }: Props) {
         >
           <TouchableOpacity
             onPress={() => navigation.goBack()}
-            style={[styles.backBtn, { flexDirection: 'row', alignItems: 'center', gap: 5 }]}
+            style={styles.pgBackBtn}
             accessibilityRole="button"
-            accessibilityLabel="Voltar para detalhes da pelada"
+            accessibilityLabel="Voltar para a pelada"
           >
-            <Ionicons name="arrow-back" size={16} color={colors.textPrimary} />
-            <Text style={styles.backBtnText}>Voltar</Text>
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
-          <Text style={styles.topTitle} numberOfLines={1}>
-            {pelada.title}
-          </Text>
-          <View
-            style={[
-              styles.finishedPill,
-              isVotingOpen && { borderColor: colors.primary, backgroundColor: colors.primarySoft },
-            ]}
-          >
-            <Text
-              style={[
-                styles.finishedPillText,
-                isVotingOpen && { color: colors.primary },
-              ]}
-            >
-              {isVotingOpen ? 'VOTAÇÃO ABERTA' : 'FINALIZADA'}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.topTitle} numberOfLines={1}>
+              {pelada.title}
             </Text>
+            <Text style={styles.pgMeta}>{isVotingOpen ? 'Pós-jogo · votação aberta' : 'Pós-jogo · resultado publicado'}</Text>
           </View>
+        </View>
+        <View style={{ width: '100%', maxWidth: containerMaxWidth, paddingHorizontal: pagePadding, paddingBottom: spacing.sm }}>
+          <LifecycleStepper status="FINISHED" />
         </View>
       </View>
 
@@ -780,6 +797,118 @@ export function PostGameScreen({ navigation, route }: Props) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  pgBackBtn: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
+  pgCard: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm + 2,
+    marginBottom: spacing.md,
+  },
+  pgMvpCard: { borderColor: colors.goldBorder },
+  pgHeadRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  pgTitle: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.lg - 1, fontWeight: '800' },
+  pgMeta: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
+  pgText: { color: colors.textSecondary, fontSize: fonts.sizes.sm, lineHeight: 20 },
+  pgLink: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, textDecorationLine: 'underline', marginTop: 2 },
+  pgMyVote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    padding: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+  },
+  pgMyVoteLabel: { color: colors.textMuted, fontSize: fonts.sizes.xs },
+  pgMyVoteName: { color: colors.textPrimary, fontSize: fonts.sizes.md, fontWeight: '700' },
+  pgPrimaryBtn: {
+    minHeight: 50,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  pgPrimaryText: { color: colors.textInverse, fontSize: fonts.sizes.md, fontWeight: '800' },
+  pgSecondaryBtn: {
+    minHeight: 50,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  pgSecondaryBtnSm: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pgSecondaryText: { color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '700' },
+  pgOrgRow: { flexDirection: 'row', gap: spacing.sm },
+  pgMvpTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  pgCrown: {
+    position: 'absolute',
+    top: -10,
+    right: -6,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pgMvpLabel: { color: colors.gold, fontSize: fonts.sizes.xs + 1, fontWeight: '700' },
+  pgMvpName: { color: colors.textPrimary, fontSize: 24, fontWeight: '800', letterSpacing: -0.3 },
+  pgPodium: { gap: 6, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.borderLight },
+  pgPodiumRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36 },
+  pgPodiumPos: { width: 22, color: colors.textMuted, fontWeight: '800', fontSize: fonts.sizes.sm, textAlign: 'center' },
+  pgPodiumName: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '600' },
+  pgAwards: { flexDirection: 'row', gap: spacing.sm },
+  pgAward: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 4,
+    padding: spacing.sm,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+  },
+  pgAwardLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  pgAwardName: { color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
+  pgScoreRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
+  pgScoreIdx: { width: 18, color: colors.textMuted, fontSize: fonts.sizes.xs, fontWeight: '700' },
+  pgScoreTeam: { flex: 1, color: colors.textSecondary, fontSize: fonts.sizes.sm },
+  pgScoreWinner: { color: colors.textPrimary, fontWeight: '700' },
+  pgScoreNum: {
+    color: colors.textPrimary,
+    fontFamily: fonts.display,
+    fontSize: 18,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    minWidth: 52,
+    textAlign: 'center',
+  },
+  pgStatRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  pgShareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+    marginTop: spacing.xs,
+  },
   container: { flex: 1, backgroundColor: colors.background },
   centered: {
     flex: 1,

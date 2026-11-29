@@ -80,6 +80,7 @@ model PeladaPlayer {
   attendanceStatus     String   @default("PENDING") @map("attendance_status")
   goals                Int      @default(0)
   assists              Int      @default(0)
+  ownGoals             Int      @default(0) @map("own_goals")
   wins                 Int      @default(0)
   votedMvpForId        String?  @map("voted_mvp_for_id")
   votedGoalkeeperForId String?  @map("voted_goalkeeper_for_id")

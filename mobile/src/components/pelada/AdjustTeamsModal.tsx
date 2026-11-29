@@ -8,6 +8,7 @@ import { DrawnTeamPlayer, Pelada } from '../../types';
 import { AdjustTeamsAction } from '../../services/peladaService';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 import { textOnColor } from '../../utils/teamColors';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface Props {
   visible: boolean;
@@ -34,6 +35,11 @@ interface Group {
 export function AdjustTeamsModal({ visible, pelada, colorOf, photoById, busy, onApply, onClose }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [swapping, setSwapping] = useState(false);
+  useEscapeKey(visible, () => {
+    setSelectedId(null);
+    setSwapping(false);
+    onClose();
+  });
 
   const groups = useMemo<Group[]>(() => {
     const inGame = new Set<string>();

@@ -35,7 +35,9 @@
         {
           "photosPermission": "O INFUT usa suas fotos para a foto de perfil e o escudo dos times."
         }
-      ]
+      ],
+      "expo-audio",
+      "expo-asset"
     ]
   }
 }

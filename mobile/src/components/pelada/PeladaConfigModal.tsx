@@ -15,6 +15,7 @@ import { Button } from '../ui/Button';
 import { Ionicons } from '@expo/vector-icons';
 import { setTeamPhoto, updatePelada, updatePeladaGameConfig } from '../../services/peladaService';
 import { TeamBadge } from './TeamBadge';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { getTeamColor, TEAM_COLOR_OPTIONS, needsOutline } from '../../utils/teamColors';
 import { pickSquarePhoto } from '../../utils/imagePicker';
 import { Pelada, PeladaDrawMode, PeladaGameMode } from '../../types';
@@ -67,6 +68,7 @@ export function PeladaConfigModal({
   const isOrganizer = pelada.myRole === 'ORGANIZER';
   const [activeTab, setActiveTab] = useState<ConfigModalTab>(initialTab);
   const [saving, setSaving] = useState(false);
+  useEscapeKey(visible, onClose);
 
   // Tab 1: Game rules & Draw config
   const [matchDurationMinutes, setMatchDurationMinutes] = useState('10');

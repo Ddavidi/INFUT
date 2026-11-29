@@ -20,6 +20,8 @@ import { showConfirm, showMessage } from '../../utils/alerts';
 import { useResponsive } from '../../hooks/useResponsive';
 import { Avatar } from '../../components/ui/Avatar';
 import { PalettePicker } from '../../components/profile/PalettePicker';
+import { PlayerCard } from '../../components/profile/PlayerCard';
+import { Achievements } from '../../components/profile/Achievements';
 import {
   EMPTY_PROFILE_EXTRAS,
   ProfileExtrasFields,
@@ -171,61 +173,18 @@ export function EditProfileScreen() {
 
   const identityAndStats = (
     <>
-      {/* Cabecalho de Identidade */}
-      <View style={styles.profileHeaderCard}>
-        <View style={styles.avatarRing}>
-          <Avatar name={name || user.name} photoUrl={extras.photoUrl} size={72} borderColor={colors.border} />
-        </View>
-        <Text style={styles.displayName}>{name || user.name}</Text>
-        <Text style={styles.email}>{user.email}</Text>
-        {selectedSport ? (
-          <View style={styles.sportTagPill}>
-            <Text style={styles.sportTagText}>
-              {selectedSport}
-              {selectedPosition ? ` • ${selectedPosition}` : ''}
-            </Text>
-          </View>
-        ) : null}
-        {extras.favoriteTeam || extras.idol || extras.instagram ? (
-          <Text style={styles.email}>
-            {[extras.instagram, extras.favoriteTeam && `Torce: ${extras.favoriteTeam}`, extras.idol && `Ídolo: ${extras.idol}`]
-              .filter(Boolean)
-              .join('  •  ')}
-          </Text>
-        ) : null}
-      </View>
-
-      {/* Athlete Stats */}
-      <View style={styles.statsCard}>
-        <View style={styles.statsHeaderRow}>
-          <Text style={styles.statsTitle}>ESTATÍSTICAS DE ATLETA</Text>
-          <View style={styles.attendancePill}>
-            <Text style={styles.attendanceBadge}>Assiduidade {stats.attendanceRate}%</Text>
-          </View>
-        </View>
-        <View style={styles.statsGrid}>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{stats.totalGames}</Text>
-            <Text style={styles.statLabel}>Jogos</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{stats.totalWins}</Text>
-            <Text style={styles.statLabel}>Vitórias</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{stats.totalGoals}</Text>
-            <Text style={styles.statLabel}>Gols</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statValue}>{stats.totalAssists}</Text>
-            <Text style={styles.statLabel}>Assist.</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: colors.gold }]}>{stats.mvpVotes}</Text>
-            <Text style={styles.statLabel}>MVP</Text>
-          </View>
-        </View>
-      </View>
+      <PlayerCard
+        name={name || user.name}
+        photoUrl={extras.photoUrl}
+        sport={selectedSport}
+        position={selectedPosition}
+        favoriteTeam={extras.favoriteTeam}
+        idol={extras.idol}
+        instagram={extras.instagram}
+        region={region}
+        stats={stats}
+      />
+      <Achievements stats={stats} />
     </>
   );
 

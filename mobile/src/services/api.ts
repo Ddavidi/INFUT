@@ -3,7 +3,6 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 import { clearAll, getToken } from '../utils/storage';
 
-const PRODUCTION_API_URL = 'https://infut.vercel.app/api';
 
 // Use EXPO_PUBLIC_API_URL for custom endpoints.
 // On Web outside localhost, automatically use the same origin (/api) so Vercel/production works seamlessly.
@@ -43,23 +42,18 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor - fallback to production API if local backend is offline, and clear invalid session on 401
+// Response interceptor - avisa quando o backend local esta fora do ar e limpa sessao invalida (401)
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = error.config as any;
 
-    if (
-      !error.response &&
-      config &&
-      !config._retriedProduction &&
-      !process.env.EXPO_PUBLIC_API_URL &&
-      String(api.defaults.baseURL || '').includes('localhost:3333')
-    ) {
-      config._retriedProduction = true;
-      api.defaults.baseURL = PRODUCTION_API_URL;
-      config.baseURL = PRODUCTION_API_URL;
-      return api.request(config);
+    // Em desenvolvimento, nunca cair para a API de producao sem avisar: isso mexeria em dados reais.
+    if (!error.response && config && String(config.baseURL || api.defaults.baseURL || '').includes(':3333')) {
+      console.warn(
+        `[INFUT] Backend local fora do ar em ${config.baseURL || api.defaults.baseURL}. ` +
+          'Suba o backend (cd backend && npm run dev) ou defina EXPO_PUBLIC_API_URL.'
+      );
     }
 
     if (error.response?.status === 401) {

@@ -117,6 +117,8 @@ export interface PeladaPlayer {
   attendanceStatus: AttendanceStatus;
   goals: number;
   assists: number;
+  /** gols contra */
+  ownGoals?: number;
   wins: number;
   votedMvpForId: string | null;
   votedGoalkeeperForId: string | null;
@@ -165,6 +167,7 @@ export interface PeladaRankingEntry {
   games: number;
   goals: number;
   assists: number;
+  ownGoals: number;
   wins: number;
   mvps: number;
 }
@@ -285,6 +288,8 @@ export interface Pelada {
   lastLoserPool?: DrawnTeamPlayer[];
   lastRotationSummary?: string | null;
   lastRotation?: RotationRecord | null;
+  /** da para desfazer a ultima partida encerrada (nada mudou depois) */
+  canUndoLastMatch?: boolean;
   gameConfig?: PeladaGameConfig;
   votingStatus?: PeladaVotingStatus;
   votesCastCount?: number;

@@ -6,6 +6,7 @@
     "scripts": {
         "prisma:seed": "ts-node prisma/seed.ts",
         "build": "tsc",
+        "test": "node --require ts-node/register/transpile-only --test src/**/*.test.ts",
         "prisma:generate": "npx prisma generate",
         "prisma:migrate": "npx prisma migrate dev",
         "start": "node build/server.js",

@@ -22,3 +22,12 @@ export async function copyText(text: string, title: string, successMessage: stri
 export function copyPixKey(pixKey: string) {
   return copyText(pixKey, 'Pix copiado!', `Chave Pix: ${pixKey}`);
 }
+
+/** Copia o Pix copia e cola (com valor); cole no app do banco em "Pix copia e cola" */
+export function copyPixPayload(payload: string) {
+  return copyText(
+    payload,
+    'Pix copia e cola copiado!',
+    'Abra o app do seu banco, escolha "Pix copia e cola" e cole. O valor já vai preenchido.'
+  );
+}

@@ -24,6 +24,8 @@ import { Pelada, PeladaPlayer } from '../../types';
 import { colors, fonts, spacing, borderRadius, shadows, themed } from '../../constants/theme';
 import { showConfirm, showMessage } from '../../utils/alerts';
 import { useResponsive } from '../../hooks/useResponsive';
+import { Ionicons } from '@expo/vector-icons';
+import { Avatar } from '../../components/ui/Avatar';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'ManageMembers'>;
@@ -173,9 +175,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
     return (
       <View key={player.id} style={styles.memberRow}>
         <View style={styles.memberInfoRow}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
+          <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={38} borderColor={colors.borderStrong} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.memberName} numberOfLines={1}>
               {index + 1}. {player.displayName}
@@ -277,15 +277,9 @@ export function ManageMembersScreen({ navigation, route }: Props) {
 
   const leftColumnCards = (
     <>
-      <View style={styles.infoBanner}>
-        <Text style={styles.infoBannerTitle}>Gestão do Grupo — {pelada.title}</Text>
-        <Text style={styles.infoBannerText}>
-          Defina quem é <Text style={styles.boldAccent}>Mensalista</Text> ou{' '}
-          <Text style={styles.boldAccent}>Avulso</Text>, gerencie{' '}
-          <Text style={styles.boldAccent}>Co-organizadores</Text>, adicione convidados ou remova
-          participantes.
-        </Text>
-      </View>
+      <Text style={styles.mmHint}>
+        Toque em Mensalista/Avulso para trocar o tipo (muda o valor que a pessoa paga). Co-organizadores podem gerenciar a pelada com você.
+      </Text>
 
       {/* Add Guest Card */}
       <View style={styles.sectionCard}>
@@ -323,7 +317,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Adicionar convidado"
           >
-            <Text style={styles.addGuestBtnText}>+ Add</Text>
+            <Text style={styles.addGuestBtnText}>Adicionar</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -414,17 +408,19 @@ export function ManageMembersScreen({ navigation, route }: Props) {
         >
           <TouchableOpacity
             onPress={() => navigation.goBack()}
-            style={styles.backBtn}
+            style={styles.mmBackBtn}
             accessibilityRole="button"
-            accessibilityLabel="Voltar aos detalhes da pelada"
+            accessibilityLabel="Voltar para a pelada"
           >
-            <Text style={styles.backBtnText}>← Voltar</Text>
+            <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
-          <Text style={styles.topTitle} numberOfLines={1}>
-            Configurar Membros
-          </Text>
-          <View style={styles.codePill}>
-            <Text style={styles.codePillText}>#{pelada.inviteCode}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.topTitle} numberOfLines={1}>
+              Membros e convidados
+            </Text>
+            <Text style={styles.mmSub} numberOfLines={1}>
+              {pelada.title} · #{pelada.inviteCode}
+            </Text>
           </View>
         </View>
       </View>
@@ -462,6 +458,9 @@ export function ManageMembersScreen({ navigation, route }: Props) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  mmBackBtn: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
+  mmSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
+  mmHint: { color: colors.textSecondary, fontSize: fonts.sizes.sm, lineHeight: 20, marginBottom: spacing.md },
   container: { flex: 1, backgroundColor: colors.background },
   centered: {
     flex: 1,

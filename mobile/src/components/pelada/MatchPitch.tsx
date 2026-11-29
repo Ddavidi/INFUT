@@ -74,6 +74,7 @@ export function buildFormationRows(fieldPlayers: DrawnTeamPlayer[]): DrawnTeamPl
 interface PlayerStats {
   goals: number;
   assists: number;
+  ownGoals: number;
 }
 
 interface MatchPitchProps {
@@ -103,12 +104,13 @@ export function MatchPitch({
   const statsById = useMemo(() => {
     const map: Record<string, PlayerStats> = {};
     for (const e of events) {
-      if (e.scorerId && !e.ownGoal) {
-        map[e.scorerId] = map[e.scorerId] || { goals: 0, assists: 0 };
-        map[e.scorerId].goals += 1;
+      if (e.scorerId) {
+        map[e.scorerId] = map[e.scorerId] || { goals: 0, assists: 0, ownGoals: 0 };
+        if (e.ownGoal) map[e.scorerId].ownGoals += 1;
+        else map[e.scorerId].goals += 1;
       }
       if (e.assistId) {
-        map[e.assistId] = map[e.assistId] || { goals: 0, assists: 0 };
+        map[e.assistId] = map[e.assistId] || { goals: 0, assists: 0, ownGoals: 0 };
         map[e.assistId].assists += 1;
       }
     }
@@ -146,6 +148,15 @@ export function MatchPitch({
             <View style={[styles.badge, styles.goalBadge]} accessibilityLabel={`${stats.goals} gol(s)`}>
               <Ionicons name="football" size={13} color="#111" />
               {stats.goals > 1 ? <Text style={styles.badgeCount}>{stats.goals}</Text> : null}
+            </View>
+          ) : null}
+          {stats?.ownGoals ? (
+            <View
+              style={[styles.badge, styles.ownGoalBadge]}
+              accessibilityLabel={`${stats.ownGoals} gol(s) contra`}
+            >
+              <Ionicons name="football" size={13} color="#FFFFFF" />
+              {stats.ownGoals > 1 ? <Text style={[styles.badgeCount, { color: '#FFFFFF' }]}>{stats.ownGoals}</Text> : null}
             </View>
           ) : null}
           {stats?.assists ? (
@@ -336,6 +347,11 @@ const styles = StyleSheet.create({
   assistBadge: {
     left: -8,
     bottom: -4,
+  },
+  ownGoalBadge: {
+    right: -8,
+    top: -6,
+    backgroundColor: '#DC2626',
   },
   gkBadge: {
     left: -8,

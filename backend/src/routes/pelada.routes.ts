@@ -69,6 +69,7 @@ router.delete('/:id/live/goals/:eventId', authMiddleware, (req, res, next) => pe
 router.put('/:id/live/matchup', authMiddleware, validate(liveMatchupSchema), (req, res, next) => peladaController.setLiveMatchup(req, res, next));
 router.post('/:id/live/timer', authMiddleware, validate(liveTimerSchema), (req, res, next) => peladaController.controlLiveTimer(req, res, next));
 router.put('/:id/team-photo', authMiddleware, validate(teamPhotoSchema), (req, res, next) => peladaController.setTeamPhoto(req, res, next));
+router.post('/:id/matches/undo', authMiddleware, (req, res, next) => peladaController.undoLastMatch(req, res, next));
 router.post('/:id/teams/adjust', authMiddleware, validate(adjustTeamsSchema), (req, res, next) => peladaController.adjustTeams(req, res, next));
 router.get('/:id/ranking', authMiddleware, (req, res, next) => peladaController.getRanking(req, res, next));
 

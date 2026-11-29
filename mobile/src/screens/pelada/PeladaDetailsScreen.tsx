@@ -39,10 +39,13 @@ import { FadeInView } from '../../components/ui/Motion';
 import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { ActionSheet, ActionSheetItem } from '../../components/ui/ActionSheet';
 import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
-import { copyPixKey } from '../../utils/clipboard';
+import { copyPixKey, copyPixPayload } from '../../utils/clipboard';
+import { buildPeladaPix } from '../../utils/pixBrCode';
+import QRCode from 'react-native-qrcode-svg';
 import { PeladaRankingPanel } from '../../components/pelada/PeladaRankingPanel';
 import { Avatar } from '../../components/ui/Avatar';
 import { useAuth } from '../../hooks/useAuth';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PeladaDetails'>;
 
@@ -74,6 +77,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const [actionLoading, setActionLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>('game');
   const [showManageSheet, setShowManageSheet] = useState(false);
+  const [showPixQr, setShowPixQr] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [configInitialTab, setConfigInitialTab] = useState<ConfigModalTab>('rules');
   const [rsvpPosition, setRsvpPosition] = useState<string>('');
@@ -87,6 +91,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const [expandPastEditions, setExpandPastEditions] = useState(true);
   const [selectedPastEditionForModal, setSelectedPastEditionForModal] =
     useState<PeladaPastEdition | null>(null);
+  useEscapeKey(Boolean(selectedPastEditionForModal), () => setSelectedPastEditionForModal(null));
 
   const loadPelada = useCallback(async () => {
     try {
@@ -159,6 +164,38 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       message,
       'Texto do convite copiado para colar no WhatsApp.'
     );
+  }
+
+  async function handleShareListWhatsApp() {
+    const NL = String.fromCharCode(10);
+    if (!pelada) return;
+    const confirmed = pelada.players.filter((p) => p.status === 'CONFIRMED');
+    const line = confirmed.filter((p) => !p.isGoalkeeper);
+    const gks = confirmed.filter((p) => p.isGoalkeeper);
+    const wait = pelada.players.filter((p) => p.status === 'WAITLIST');
+    const max = pelada.maxPlayers || 0;
+    const open = max > 0 ? Math.max(0, max - line.length) : null;
+    const lineBlock = line.map((p, i) => `${i + 1}. ${p.displayName}`).join(NL);
+    const emptySlots =
+      open && open > 0
+        ? NL + Array.from({ length: Math.min(open, 6) }, (_, i) => `${line.length + i + 1}. `).join(NL)
+        : '';
+    const sections = [
+      `⚽ *${pelada.title}*`,
+      `📅 ${formatPeladaSchedule(pelada.dateTime, pelada.durationHours)}`,
+      `📍 ${pelada.location}`,
+      '',
+      `*Linha (${line.length}${max ? `/${max}` : ''})*`,
+      `${lineBlock || '—'}${emptySlots}`,
+      '',
+      `*Goleiros (${gks.length})*`,
+      gks.map((p, i) => `${i + 1}. ${p.displayName}`).join(NL) || '—',
+      ...(wait.length ? ['', `*Espera (${wait.length})*`, wait.map((p, i) => `${i + 1}. ${p.displayName}`).join(NL)] : []),
+      '',
+      `${open === 0 ? 'Lista cheia! Quem quiser entra na espera' : open ? `Faltam ${open} na linha` : 'Confirme sua presença'} 👉 ${buildInviteUrl(pelada.inviteCode)}`,
+    ];
+    const message = sections.join(NL);
+    await shareOrCopyText('Lista copiada!', message, 'Lista da pelada copiada para colar no grupo do WhatsApp.');
   }
 
   async function handleSharePendingPaymentsWhatsApp() {
@@ -494,6 +531,13 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         setShowConfigModal(true);
       },
     },
+    {
+      key: 'list',
+      label: 'Mandar a lista no grupo',
+      description: 'Confirmados, goleiros, espera e vagas, com o link',
+      icon: 'list-outline',
+      onPress: handleShareListWhatsApp,
+    },
     ...(pendingChargeCount > 0
       ? [
         {
@@ -589,25 +633,45 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         <>
           <View style={styles.paySteps}>
             <Text style={styles.payStep}>
-              <Text style={styles.payStepNum}>1 </Text> Copie a chave Pix e faça o pagamento.
+              <Text style={styles.payStepNum}>1 </Text> Copie o Pix copia e cola (o valor já vai junto) e cole no app do banco.
             </Text>
             <Text style={styles.payStep}>
               <Text style={styles.payStepNum}>2 </Text> Toque em "Já fiz o Pix" para avisar o organizador.
             </Text>
           </View>
           {pelada.pixKey ? (
-            <Text style={styles.pixKeyText} selectable>
-              {pelada.pixKey}
-            </Text>
+            <>
+              <TouchableOpacity
+                style={styles.pixCopyBtn}
+                onPress={() => {
+                  const payload = buildPeladaPix(pelada, myPrice);
+                  if (payload) copyPixPayload(payload);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Copiar Pix copia e cola"
+              >
+                <Ionicons name="copy-outline" size={18} color={colors.primary} />
+                <Text style={styles.pixCopyText}>Copiar Pix copia e cola</Text>
+              </TouchableOpacity>
+              {showPixQr ? (
+                <View style={styles.pixQrBox}>
+                  <QRCode value={buildPeladaPix(pelada, myPrice) || pelada.pixKey} size={190} backgroundColor="#FFFFFF" color="#111827" />
+                  <Text style={styles.pixQrHint}>Leia com o app do banco em outro celular</Text>
+                </View>
+              ) : null}
+              <View style={styles.pixLinksRow}>
+                <TouchableOpacity onPress={() => setShowPixQr((v) => !v)} accessibilityRole="button">
+                  <Text style={styles.pixLink}>{showPixQr ? 'Esconder QR code' : 'Mostrar QR code'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleCopyPix} accessibilityRole="button">
+                  <Text style={styles.pixLink}>Copiar só a chave ({pelada.pixKey})</Text>
+                </TouchableOpacity>
+              </View>
+            </>
           ) : (
             <Text style={styles.emptyListText}>O organizador ainda não cadastrou a chave Pix.</Text>
           )}
           <View style={[styles.rsvpRow, { marginTop: spacing.sm + 4 }]}>
-            {pelada.pixKey ? (
-              <TouchableOpacity style={[styles.rsvpBtn, styles.secondaryActionBtn]} onPress={handleCopyPix}>
-                <Text style={styles.secondaryActionText}>Copiar chave</Text>
-              </TouchableOpacity>
-            ) : null}
             <TouchableOpacity
               style={[styles.rsvpBtn, { backgroundColor: colors.primary }]}
               disabled={actionLoading}
@@ -1646,6 +1710,30 @@ const styles = themed(() => StyleSheet.create({
   paySteps: { gap: 4, marginTop: spacing.sm, marginBottom: spacing.sm },
   payStep: { color: colors.textSecondary, fontSize: fonts.sizes.sm, lineHeight: 20 },
   payStepNum: { color: colors.primary, fontWeight: '800' },
+  pixCopyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 48,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+  },
+  pixCopyText: { color: colors.primary, fontSize: fonts.sizes.md - 1, fontWeight: '700' },
+  pixQrBox: {
+    alignSelf: 'center',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    backgroundColor: '#FFFFFF',
+  },
+  pixQrHint: { color: '#374151', fontSize: fonts.sizes.xs },
+  pixLinksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, marginTop: spacing.sm },
+  pixLink: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, textDecorationLine: 'underline' },
   payStatusBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

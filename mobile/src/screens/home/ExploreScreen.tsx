@@ -18,6 +18,7 @@ import { Pelada } from '../../types';
 import { colors, fonts, spacing, borderRadius, shadows, themed } from '../../constants/theme';
 import { formatPeladaSchedule } from '../../utils/dateTime';
 import { formatMainPrice } from '../../utils/prices';
+import { dayOfMonth, relativeDay, timeHHMM, weekdayShort } from '../../utils/peladaState';
 import { useResponsive } from '../../hooks/useResponsive';
 import { FadeInView, ScalePressable } from '../../components/ui/Motion';
 
@@ -85,7 +86,7 @@ export function ExploreScreen({ navigation }: Props) {
         ]}
       >
         <Text style={styles.headerTitle}>Explorar</Text>
-        <Text style={styles.headerSubtitle}>Encontre peladas públicas abertas na sua região</Text>
+        <Text style={styles.headerSubtitle}>Peladas abertas para qualquer um entrar</Text>
 
         <View style={styles.searchCard}>
           <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginLeft: 12 }} />
@@ -172,96 +173,59 @@ export function ExploreScreen({ navigation }: Props) {
                 ? Math.min(100, Math.round((item.confirmedFieldCount / item.maxPlayers) * 100))
                 : null;
 
+            const spotsLeft = item.maxPlayers ? Math.max(0, item.maxPlayers - item.confirmedFieldCount) : null;
             return (
               <FadeInView
                 delay={Math.min(index * 45, 220)}
                 style={[styles.cardMotionWrap, numColumns > 1 && styles.cardGrid]}
               >
                 <ScalePressable
-                  style={styles.card}
+                  style={styles.xCard}
                   onPress={() => navigation.navigate('PeladaDetails', { peladaId: item.id })}
                   accessibilityRole="button"
-                  accessibilityLabel={`Ver detalhes de ${item.title}`}
+                  accessibilityLabel={`Ver ${item.title}`}
                 >
-                  <View style={styles.cardTop}>
-                    <View style={styles.sportIconBox}>
-                      <Ionicons
-                        name={getSportIconName(item.sport)}
-                        size={20}
-                        color={colors.textPrimary}
-                      />
+                  <View style={styles.xRow}>
+                    <View style={styles.xDate}>
+                      <Text style={styles.xWeekday}>{weekdayShort(item.dateTime)}</Text>
+                      <Text style={styles.xDay}>{dayOfMonth(item.dateTime)}</Text>
                     </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text style={styles.xTitle} numberOfLines={1}>
                         {item.title}
                       </Text>
-                      <View style={styles.subMetaRow}>
-                        <Text style={styles.cardSport}>{item.sport}</Text>
-                        <Text style={styles.metaDot}>•</Text>
-                        <Text style={styles.codeText}>#{item.inviteCode}</Text>
-                        {item.recurrenceDays && item.recurrenceDays.includes(',') ? (
-                          <View style={styles.recurringBadge}>
-                            <Text style={styles.recurringText}>2x/sem</Text>
-                          </View>
-                        ) : item.isRecurring ? (
-                          <View style={styles.recurringBadge}>
-                            <Text style={styles.recurringText}>Semanal</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                    </View>
-                    <View style={styles.spotsBadge}>
-                      <Text style={styles.spotsText}>{vagasLabel}</Text>
+                      <Text style={styles.xSub} numberOfLines={1}>
+                        {timeHHMM(item.dateTime)} · {item.sport} · {relativeDay(item.dateTime)}
+                      </Text>
+                      <Text style={styles.xSub} numberOfLines={1}>
+                        {item.location}
+                        {item.locationAddress ? ` · ${item.locationAddress}` : ''}
+                      </Text>
                     </View>
                   </View>
 
-                  <View style={styles.metaSection}>
-                    <View style={styles.metaRow}>
-                      <Ionicons name="calendar-outline" size={15} color={colors.textMuted} />
-                      <Text style={styles.cardInfo}>
-                        {formatPeladaSchedule(item.dateTime, item.durationHours, false)}
-                      </Text>
-                    </View>
-                    <View style={styles.metaRow}>
-                      <Ionicons name="location-outline" size={15} color={colors.textMuted} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.cardInfo} numberOfLines={1}>
-                          {item.location}
+                  <View style={styles.xFoot}>
+                    {occupancyPct !== null ? (
+                      <View style={styles.xMeter}>
+                        <View style={[styles.occupancyTrack, { flex: 1, marginTop: 0 }]}>
+                          <View
+                            style={[
+                              styles.occupancyFill,
+                              { width: `${occupancyPct}%`, backgroundColor: occupancyPct >= 100 ? colors.warning : colors.success },
+                            ]}
+                          />
+                        </View>
+                        <Text style={[styles.xSpots, spotsLeft === 0 && { color: colors.warning }]}>
+                          {spotsLeft === 0 ? 'lista cheia' : `${spotsLeft} ${spotsLeft === 1 ? 'vaga' : 'vagas'}`}
                         </Text>
-                        {item.locationAddress ? (
-                          <Text style={styles.cardSubInfo} numberOfLines={1}>
-                            {item.locationAddress}
-                          </Text>
-                        ) : null}
                       </View>
-                    </View>
-
-                    {occupancyPct !== null && (
-                      <View style={styles.occupancyTrack}>
-                        <View
-                          style={[
-                            styles.occupancyFill,
-                            {
-                              width: `${occupancyPct}%`,
-                              backgroundColor:
-                                occupancyPct >= 100 ? colors.warning : colors.success,
-                            },
-                          ]}
-                        />
-                      </View>
+                    ) : (
+                      <Text style={[styles.xSpots, { flex: 1 }]}>{vagasLabel}</Text>
                     )}
-                  </View>
-
-                  <View style={styles.cardFooter}>
                     <View style={styles.pricePill}>
-                      <Text style={styles.priceText}>
-                        {formatMainPrice(item)}
-                      </Text>
+                      <Text style={styles.priceText}>{formatMainPrice(item)}</Text>
                     </View>
-                    <View style={styles.actionHintRow}>
-                      <Text style={styles.actionHint}>Ver detalhes</Text>
-                      <Ionicons name="arrow-forward" size={14} color={colors.textPrimary} />
-                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                   </View>
                 </ScalePressable>
               </FadeInView>
@@ -311,6 +275,36 @@ export function ExploreScreen({ navigation }: Props) {
 }
 
 const styles = themed(() => StyleSheet.create({
+  xCard: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    gap: spacing.sm + 4,
+  },
+  xRow: { flexDirection: 'row', gap: spacing.sm + 4, alignItems: 'center' },
+  xDate: {
+    width: 52,
+    paddingVertical: 6,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  xWeekday: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+  xDay: {
+    color: colors.textPrimary,
+    fontFamily: fonts.display,
+    fontSize: 26,
+    fontWeight: '800',
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
+  xTitle: { color: colors.textPrimary, fontSize: fonts.sizes.md, fontWeight: '700' },
+  xSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1 },
+  xFoot: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  xMeter: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  xSpots: { color: colors.success, fontSize: fonts.sizes.xs + 1, fontWeight: '700' },
   container: { flex: 1, backgroundColor: colors.background },
   headerWrapper: {
     width: '100%',

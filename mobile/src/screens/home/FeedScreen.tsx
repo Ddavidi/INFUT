@@ -20,7 +20,8 @@ import { colors, fonts, spacing, borderRadius, themed } from '../../constants/th
 import { showMessage } from '../../utils/alerts';
 import { maskInviteCode } from '../../utils/masks';
 import { clearInviteCodeFromUrl, getInviteCodeFromUrl } from '../../utils/inviteLink';
-import { copyPixKey } from '../../utils/clipboard';
+import { copyPixKey, copyPixPayload } from '../../utils/clipboard';
+import { buildPeladaPix } from '../../utils/pixBrCode';
 import {
   dayOfMonth,
   getMyPaymentChip,
@@ -309,7 +310,11 @@ export function FeedScreen({ navigation }: Props) {
         navigation.navigate('PostGame', { peladaId: p.id });
         return;
       case 'PAY':
-        if (p.pixKey) copyPixKey(p.pixKey);
+        if (p.pixKey) {
+          const payload = buildPeladaPix(p, p.myPlayer?.unitPrice || 0);
+          if (payload) copyPixPayload(payload);
+          else copyPixKey(p.pixKey);
+        }
         openPelada(p);
         return;
       default:

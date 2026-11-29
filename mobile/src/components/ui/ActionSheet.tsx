@@ -3,6 +3,7 @@ import React from 'react';
 import { Modal, View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 export interface ActionSheetItem {
   key: string;
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function ActionSheet({ visible, title, items, onClose }: Props) {
+  useEscapeKey(visible, onClose);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.overlay} onPress={onClose} accessibilityLabel="Fechar menu">

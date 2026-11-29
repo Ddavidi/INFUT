@@ -6,6 +6,83 @@ export interface RotationPlayer {
   name: string;
   position: string | null;
   isGoalkeeper: boolean;
+  /** jogador de linha no gol porque o time nao tem goleiro */
+  improvisedGoalkeeper?: boolean;
+}
+
+export interface RotationTeam {
+  name: string;
+  players: RotationPlayer[];
+}
+
+export interface RotationState {
+  teams: RotationTeam[];
+  waitingQueue: RotationPlayer[];
+  lastLoserPool: RotationPlayer[];
+}
+
+export type RotationSourceKind = 'QUEUE' | 'POOL' | 'TEAM' | 'OUTSIDE';
+
+/**
+ * Time sem goleiro: um jogador de linha vai para o gol de improviso.
+ * Mantem o improvisado atual se ele continua no time; quem esta fora perde a marcacao.
+ * O improvisado continua sendo jogador de linha para as regras de rotacao.
+ */
+export function assignImprovisedGoalkeepers(state: RotationState, rng: () => number = Math.random) {
+  for (const team of state.teams) {
+    const hasRealGk = team.players.some((p) => p.isGoalkeeper);
+    if (hasRealGk) {
+      team.players.forEach((p) => delete p.improvisedGoalkeeper);
+      continue;
+    }
+    const current = team.players.filter((p) => p.improvisedGoalkeeper);
+    if (current.length > 0) {
+      current.slice(1).forEach((p) => delete p.improvisedGoalkeeper);
+      continue;
+    }
+    const candidates = team.players.filter((p) => !p.isGoalkeeper);
+    if (candidates.length > 0) {
+      candidates[Math.floor(rng() * candidates.length)].improvisedGoalkeeper = true;
+    }
+  }
+  state.waitingQueue.forEach((p) => delete p.improvisedGoalkeeper);
+  state.lastLoserPool.forEach((p) => delete p.improvisedGoalkeeper);
+}
+
+/** Compara os times antes/depois de uma rotacao: quem entrou (e de onde) e quem saiu de cada time. */
+export function buildRotationRecord(before: RotationState, after: RotationState, headline: string) {
+  const queueIds = new Set(before.waitingQueue.map((p) => p.id));
+  const poolIds = new Set(before.lastLoserPool.map((p) => p.id));
+  const teamOf = new Map<string, string>();
+  before.teams.forEach((t) => t.players.forEach((p) => teamOf.set(p.id, t.name)));
+
+  const teams = after.teams
+    .map((team) => {
+      const prev = before.teams.find((t) => t.name === team.name);
+      const prevIds = new Set((prev?.players || []).map((p) => p.id));
+      const nowIds = new Set(team.players.map((p) => p.id));
+      const entered = team.players
+        .filter((p) => !prevIds.has(p.id))
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          goalkeeper: p.isGoalkeeper,
+          source: (queueIds.has(p.id)
+            ? 'QUEUE'
+            : poolIds.has(p.id)
+              ? 'POOL'
+              : teamOf.has(p.id)
+                ? 'TEAM'
+                : 'OUTSIDE') as RotationSourceKind,
+        }));
+      const left = (prev?.players || [])
+        .filter((p) => !nowIds.has(p.id))
+        .map((p) => ({ id: p.id, name: p.name }));
+      return { name: team.name, entered, left };
+    })
+    .filter((t) => t.entered.length > 0 || t.left.length > 0);
+
+  return { headline, at: new Date().toISOString(), teams };
 }
 
 export function shuffleArray<T>(items: T[], rng: () => number = Math.random): T[] {

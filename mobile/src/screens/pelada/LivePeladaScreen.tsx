@@ -31,18 +31,23 @@ import {
   updatePlayerStats,
   adjustPeladaTeams,
   AdjustTeamsAction,
+  undoLastPeladaMatch,
 } from '../../services/peladaService';
 import { AttendanceStatus, LiveGoalEvent, Pelada, PeladaPlayer } from '../../types';
 import { MatchPitch } from '../../components/pelada/MatchPitch';
 import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { Avatar } from '../../components/ui/Avatar';
 import { TeamBadge } from '../../components/pelada/TeamBadge';
+import { PlayerPickChip } from '../../components/pelada/PlayerPickChip';
+import { GoalBurst, GoalBurstEvent } from '../../components/pelada/GoalBurst';
+import { playWhistle } from '../../utils/whistle';
 import { TeamRosterCard } from '../../components/pelada/TeamRosterCard';
 import { RotationCard } from '../../components/pelada/RotationCard';
 import { AdjustTeamsModal } from '../../components/pelada/AdjustTeamsModal';
 import { StatsSheetModal } from '../../components/pelada/StatsSheetModal';
 import { getTeamColor, textOnColor, needsOutline, withAlpha } from '../../utils/teamColors';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { colors, fonts, spacing, borderRadius, shadows, layout, themed } from '../../constants/theme';
 import { showConfirm, showMessage } from '../../utils/alerts';
 import { buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
@@ -77,6 +82,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   const [showCallModal, setShowCallModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
   const [showAdjustModal, setShowAdjustModal] = useState(false);
+  const [goalBurst, setGoalBurst] = useState<GoalBurstEvent | null>(null);
+  const seenEventIds = useRef<Set<string> | null>(null);
   const [showManualModal, setShowManualModal] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
   const hasAutoOpenedConfig = useRef(false);
@@ -134,6 +141,11 @@ export function LivePeladaScreen({ navigation, route }: Props) {
   const [goalScorerId, setGoalScorerId] = useState<string | null>(null);
   const [goalAssistId, setGoalAssistId] = useState<string | null>(null);
   const [goalOwnGoal, setGoalOwnGoal] = useState(false);
+  useEscapeKey(Boolean(goalModal) || showCallModal || showManualModal, () => {
+    setGoalModal(null);
+    setShowCallModal(false);
+    setShowManualModal(false);
+  });
 
   useEffect(() => {
     if (pelada?.serverNow) {
@@ -181,7 +193,30 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     currentVersion: pelada?.syncVersion,
     reload: silentReload,
     intervalMs: 2000,
+    adaptive: false,
   });
+
+  // Comemoracao quando entra um gol novo (lancado aqui ou por outro organizador)
+  useEffect(() => {
+    if (!pelada) return;
+    const events = pelada.liveMatch?.events || [];
+    if (!seenEventIds.current) {
+      seenEventIds.current = new Set(events.map((e) => e.id));
+      return;
+    }
+    const fresh = events.filter((e) => !seenEventIds.current!.has(e.id));
+    events.forEach((e) => seenEventIds.current!.add(e.id));
+    if (fresh.length > 0) {
+      const ev = fresh[fresh.length - 1];
+      setGoalBurst({
+        key: ev.id,
+        teamName: ev.teamName,
+        scorerName: ev.scorerName,
+        ownGoal: ev.ownGoal,
+        color: getTeamColor(pelada.gameConfig, ev.teamName),
+      });
+    }
+  }, [pelada?.liveMatch?.events]);
 
   function openGoalModal(teamName: string) {
     setGoalScorerId(null);
@@ -357,8 +392,9 @@ export function LivePeladaScreen({ navigation, route }: Props) {
     showConfirm(
       'Encerrar partida',
       `${lm.teamAName} ${lm.scoreA} x ${lm.scoreB} ${lm.teamBName}. Confirmar o resultado?`,
-      () =>
-        runAction(() =>
+      () => {
+        playWhistle('end');
+        return runAction(() =>
           recordPeladaMatch(pelada.id, {
             teamAName: lm.teamAName,
             teamBName: lm.teamBName,
@@ -366,7 +402,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             scoreB: lm.scoreB,
             ...(leavingTeamName ? { leavingTeamName } : {}),
           })
-        ),
+        );
+      },
       'Encerrar'
     )
   }
@@ -572,6 +609,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
       </View>
     ) : (
       <View style={styles.scoreboard}>
+        <GoalBurst event={goalBurst} onDone={() => setGoalBurst(null)} />
           <View style={styles.liveClockRow}>
             <View style={[styles.liveMinutePill, timerRunning && styles.liveMinutePillRunning]}>
               {timerRunning ? <PulseDot color={colors.error} size={6} /> : null}
@@ -586,7 +624,10 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                   style={[styles.timerControlBtn, { backgroundColor: timerRunning ? colors.warning : colors.primary }]}
                   disabled={actionLoading}
                   onPress={() =>
-                    runAction(() => controlLiveTimer(pelada.id, timerRunning ? 'PAUSE' : 'START'))
+                  {
+                    if (!timerRunning && !timerStarted) playWhistle('start');
+                    runAction(() => controlLiveTimer(pelada.id, timerRunning ? 'PAUSE' : 'START'));
+                  }
                   }
                 >
                   <Text style={styles.timerControlBtnPrimaryText}>
@@ -640,8 +681,41 @@ export function LivePeladaScreen({ navigation, route }: Props) {
       </View>
     );
 
+  const lastMatch = pelada.matches.length > 0 ? pelada.matches[pelada.matches.length - 1] : null;
+  const undoBanner =
+    canManage && pelada.canUndoLastMatch && lastMatch ? (
+      <View style={styles.undoBanner}>
+        <Ionicons name="checkmark-done" size={18} color={colors.success} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.undoTitle} numberOfLines={2}>
+            Partida encerrada: {lastMatch.teamAName.replace(/^time\s+/i, '')} {lastMatch.scoreA} x {lastMatch.scoreB}{' '}
+            {lastMatch.teamBName.replace(/^time\s+/i, '')}
+          </Text>
+          <Text style={styles.undoSub}>Encerrou sem querer ou errou o placar?</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.undoBtn}
+          disabled={actionLoading}
+          onPress={() =>
+            showConfirm(
+              'Desfazer partida',
+              'O placar, as vitórias e a rotação voltam como estavam antes de encerrar. Os gols lançados voltam para a súmula ao vivo.',
+              () => runAction(() => undoLastPeladaMatch(pelada.id), 'Partida desfeita.'),
+              'Desfazer'
+            )
+          }
+          accessibilityRole="button"
+          accessibilityLabel="Desfazer a última partida encerrada"
+        >
+          <Ionicons name="arrow-undo" size={15} color={colors.textPrimary} />
+          <Text style={styles.undoBtnText}>Desfazer</Text>
+        </TouchableOpacity>
+      </View>
+    ) : null;
+
   const matchCardSection = (
     <View style={styles.sectionCard}>
+      {undoBanner}
       {live && liveTeamA && liveTeamB ? (
         <>
           {/* Lances da partida (súmula) */}
@@ -1354,8 +1428,8 @@ export function LivePeladaScreen({ navigation, route }: Props) {
           photoById={photoByPlayerId}
           teamPhotos={teamPhotos}
           busy={actionLoading}
-          onChange={(player, goals, assists) =>
-            runAction(() => updatePlayerStats(pelada.id, player.id, { goals, assists }))
+          onChange={(player, goals, assists, ownGoals) =>
+            runAction(() => updatePlayerStats(pelada.id, player.id, { goals, assists, ownGoals }))
           }
           onClose={() => setShowStatsModal(false)}
         />
@@ -1392,32 +1466,6 @@ export function LivePeladaScreen({ navigation, route }: Props) {
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
-                <Text style={styles.goalSectionLabel}>
-                  {goalOwnGoal ? `Quem fez contra? (${opponentName})` : 'Quem fez o gol?'}
-                </Text>
-                <View style={styles.goalChipsWrap}>
-                  {scorerCandidates.map((p) => {
-                    const selected = goalScorerId === p.id;
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[styles.goalChip, selected && styles.goalChipActive]}
-                        onPress={() => {
-                          setGoalScorerId(selected ? null : p.id);
-                          if (goalAssistId === p.id) setGoalAssistId(null);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected }}
-                      >
-                        <Avatar name={p.name} photoUrl={photoByPlayerId[p.id]} size={26} />
-                        <Text style={[styles.goalChipText, selected && styles.goalChipTextActive]} numberOfLines={1}>
-                          {p.isGoalkeeper ? '🧤 ' : ''}
-                          {p.name}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
                 <TouchableOpacity
                   style={[styles.goalToggle, goalOwnGoal && styles.goalToggleActive]}
                   onPress={() => {
@@ -1433,35 +1481,62 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                     size={18}
                     color={goalOwnGoal ? colors.error : colors.textSecondary}
                   />
-                  <Text style={styles.goalToggleText}>Foi gol contra (jogador do {opponentName})</Text>
+                  <Text style={styles.goalToggleText}>
+                    Foi gol contra (alguém do {opponentName} marcou contra)
+                  </Text>
                 </TouchableOpacity>
+
+                <View style={styles.goalSectionHead}>
+                  <TeamBadge
+                    name={(goalOwnGoal ? opponentName : goalModal.teamName) || ''}
+                    color={teamColor((goalOwnGoal ? opponentName : goalModal.teamName) || '')}
+                    photoUrl={teamPhotos[(goalOwnGoal ? opponentName : goalModal.teamName) || '']}
+                    size={20}
+                  />
+                  <Text style={styles.goalSectionTitle}>
+                    {goalOwnGoal ? `Quem fez contra? · ${opponentName}` : 'Quem fez o gol?'}
+                  </Text>
+                </View>
+                <View style={styles.goalChipsWrap}>
+                  {scorerCandidates.map((p) => {
+                    const selected = goalScorerId === p.id;
+                    return (
+                      <PlayerPickChip
+                        key={p.id}
+                        name={p.name}
+                        photoUrl={photoByPlayerId[p.id]}
+                        teamColor={teamColor((goalOwnGoal ? opponentName : goalModal.teamName) || '')}
+                        selected={selected}
+                        tone={goalOwnGoal ? 'error' : 'primary'}
+                        tag={p.isGoalkeeper ? 'goleiro' : p.improvisedGoalkeeper ? 'no gol' : undefined}
+                        onPress={() => {
+                          setGoalScorerId(selected ? null : p.id);
+                          if (goalAssistId === p.id) setGoalAssistId(null);
+                        }}
+                      />
+                    );
+                  })}
+                </View>
 
                 {!goalOwnGoal ? (
                   <>
-                    <Text style={styles.goalSectionLabel}>Assistência (opcional)</Text>
+                    <View style={styles.goalSectionHead}>
+                      <MaterialCommunityIcons name="shoe-cleat" size={16} color={colors.textSecondary} />
+                      <Text style={styles.goalSectionTitle}>Assistência (opcional)</Text>
+                    </View>
                     <View style={styles.goalChipsWrap}>
                       {assistCandidates.map((p) => {
                         const selected = goalAssistId === p.id;
                         return (
-                          <TouchableOpacity
+                          <PlayerPickChip
                             key={p.id}
-                            style={[styles.goalChip, selected && styles.goalChipActive]}
+                            name={p.name}
+                            photoUrl={photoByPlayerId[p.id]}
+                            teamColor={teamColor(goalModal.teamName)}
+                            selected={selected}
+                            tag={p.isGoalkeeper ? 'goleiro' : p.improvisedGoalkeeper ? 'no gol' : undefined}
                             onPress={() => setGoalAssistId(selected ? null : p.id)}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                          >
-                            <MaterialCommunityIcons
-                              name="shoe-cleat"
-                              size={15}
-                              color={selected ? colors.primary : colors.textMuted}
-                            />
-                            <Text
-                              style={[styles.goalChipText, selected && styles.goalChipTextActive]}
-                              numberOfLines={1}
-                            >
-                              {p.name}
-                            </Text>
-                          </TouchableOpacity>
+                          />
                         );
                       })}
                     </View>
@@ -1766,6 +1841,39 @@ const styles = themed(() => StyleSheet.create({
   goalChipTextActive: {
     color: colors.primary,
   },
+  undoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm + 2,
+    marginBottom: spacing.sm + 2,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.successSoft,
+    borderWidth: 1,
+    borderColor: colors.successBorder,
+  },
+  undoTitle: { color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
+  undoSub: { color: colors.textSecondary, fontSize: fonts.sizes.xs },
+  undoBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRadius: borderRadius.sm + 2,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surfaceLight,
+  },
+  undoBtnText: { color: colors.textPrimary, fontSize: fonts.sizes.xs + 1, fontWeight: '700' },
+  goalSectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  goalSectionTitle: { color: colors.textSecondary, fontSize: fonts.sizes.sm, fontWeight: '700' },
   goalToggle: {
     flexDirection: 'row',
     alignItems: 'center',

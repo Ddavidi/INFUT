@@ -7,6 +7,7 @@ import { TeamBadge } from './TeamBadge';
 import { DrawnTeam, PeladaPlayer } from '../../types';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 import { textOnColor } from '../../utils/teamColors';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 
 interface Props {
   visible: boolean;
@@ -16,7 +17,7 @@ interface Props {
   photoById: Record<string, string | null | undefined>;
   teamPhotos?: Record<string, string>;
   busy: boolean;
-  onChange: (player: PeladaPlayer, goals: number, assists: number) => void;
+  onChange: (player: PeladaPlayer, goals: number, assists: number, ownGoals: number) => void;
   onClose: () => void;
 }
 
@@ -65,6 +66,7 @@ function Stepper({
 
 export function StatsSheetModal({ visible, players, teams, colorOf, photoById, teamPhotos, busy, onChange, onClose }: Props) {
   const [search, setSearch] = useState('');
+  useEscapeKey(visible, onClose);
 
   const groups = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -84,6 +86,7 @@ export function StatsSheetModal({ visible, players, teams, colorOf, photoById, t
 
   const totalGoals = players.reduce((n, p) => n + (p.goals || 0), 0);
   const totalAssists = players.reduce((n, p) => n + (p.assists || 0), 0);
+  const totalOwn = players.reduce((n, p) => n + (p.ownGoals || 0), 0);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -94,7 +97,8 @@ export function StatsSheetModal({ visible, players, teams, colorOf, photoById, t
               <Text style={styles.title}>Súmula do dia</Text>
               <Text style={styles.subtitle}>
                 {totalGoals} {totalGoals === 1 ? 'gol' : 'gols'} · {totalAssists}{' '}
-                {totalAssists === 1 ? 'assistência' : 'assistências'}. Os gols lançados no placar já entram aqui.
+                {totalAssists === 1 ? 'assistência' : 'assistências'}
+                {totalOwn > 0 ? ` · ${totalOwn} contra` : ''}. Os gols lançados no placar já entram aqui.
               </Text>
             </View>
             <Pressable onPress={onClose} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Fechar súmula">
@@ -152,16 +156,24 @@ export function StatsSheetModal({ visible, players, teams, colorOf, photoById, t
                             value={p.goals}
                             label="gol"
                             disabled={busy}
-                            onMinus={() => onChange(p, Math.max(0, p.goals - 1), p.assists)}
-                            onPlus={() => onChange(p, p.goals + 1, p.assists)}
+                            onMinus={() => onChange(p, Math.max(0, p.goals - 1), p.assists, p.ownGoals || 0)}
+                            onPlus={() => onChange(p, p.goals + 1, p.assists, p.ownGoals || 0)}
                           />
                           <Stepper
                             icon={<MaterialCommunityIcons name="shoe-cleat" size={13} color={colors.textSecondary} />}
                             value={p.assists}
                             label="assistência"
                             disabled={busy}
-                            onMinus={() => onChange(p, p.goals, Math.max(0, p.assists - 1))}
-                            onPlus={() => onChange(p, p.goals, p.assists + 1)}
+                            onMinus={() => onChange(p, p.goals, Math.max(0, p.assists - 1), p.ownGoals || 0)}
+                            onPlus={() => onChange(p, p.goals, p.assists + 1, p.ownGoals || 0)}
+                          />
+                          <Stepper
+                            icon={<Ionicons name="football" size={13} color={colors.error} />}
+                            value={p.ownGoals || 0}
+                            label="gol contra"
+                            disabled={busy}
+                            onMinus={() => onChange(p, p.goals, p.assists, Math.max(0, (p.ownGoals || 0) - 1))}
+                            onPlus={() => onChange(p, p.goals, p.assists, (p.ownGoals || 0) + 1)}
                           />
                         </View>
                       </View>
@@ -235,7 +247,7 @@ const styles = themed(() =>
     nameCol: { flex: 1, minWidth: 110, gap: 1 },
     name: { color: colors.textPrimary, fontSize: fonts.sizes.md - 1, fontWeight: '600' },
     meta: { color: colors.textMuted, fontSize: fonts.sizes.xs },
-    steppers: { flexDirection: 'row', gap: spacing.sm },
+    steppers: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
     stepper: {
       flexDirection: 'row',
       alignItems: 'center',

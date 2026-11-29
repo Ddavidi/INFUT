@@ -79,6 +79,7 @@ export const updateVotingStatusSchema = z.object({
 export const updateStatsSchema = z.object({
   goals: z.number().int().min(0),
   assists: z.number().int().min(0),
+  ownGoals: z.number().int().min(0).optional(),
 });
 
 export const voteMvpSchema = z.object({

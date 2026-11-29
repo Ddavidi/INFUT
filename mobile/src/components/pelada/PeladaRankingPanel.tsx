@@ -37,7 +37,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
   }, [pelada.id, pelada.syncVersion]);
 
   const list: PeladaRankingEntry[] = data ? (scope === 'edition' ? data.edition : data.series) : [];
-  const hasGames = list.some((e) => e.goals > 0 || e.assists > 0 || e.wins > 0 || e.mvps > 0);
+  const hasGames = list.some((e) => e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0 || e.mvps > 0);
 
   return (
     <View style={styles.card}>
@@ -87,6 +87,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <Text style={[styles.legendText, { flex: 1 }]}>Jogador</Text>
             <Text style={styles.legendCol}>G</Text>
             <Text style={styles.legendCol}>A</Text>
+            <Text style={styles.legendCol}>GC</Text>
             <Text style={styles.legendCol}>V</Text>
             {scope === 'series' ? <Text style={styles.legendCol}>J</Text> : null}
           </View>
@@ -118,6 +119,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                 </View>
                 <Text style={[styles.statCol, styles.statStrong]}>{e.goals}</Text>
                 <Text style={styles.statCol}>{e.assists}</Text>
+                <Text style={[styles.statCol, e.ownGoals > 0 && { color: colors.error }]}>{e.ownGoals}</Text>
                 <Text style={styles.statCol}>{e.wins}</Text>
                 {scope === 'series' ? <Text style={styles.statCol}>{e.games}</Text> : null}
               </View>
@@ -127,7 +129,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <Ionicons name="football" size={11} color={colors.textMuted} />
             <Text style={styles.footText}>G gols</Text>
             <MaterialCommunityIcons name="shoe-cleat" size={11} color={colors.textMuted} />
-            <Text style={styles.footText}>A assistências · V vitórias{scope === 'series' ? ' · J jogos' : ''}</Text>
+            <Text style={styles.footText}>A assistências · GC gols contra · V vitórias{scope === 'series' ? ' · J jogos' : ''}</Text>
           </View>
         </View>
       )}
@@ -158,7 +160,7 @@ const styles = themed(() =>
     list: { gap: 4, marginTop: spacing.xs },
     legend: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingLeft: 58 },
     legendText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
-    legendCol: { width: 30, textAlign: 'center', color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+    legendCol: { width: 28, textAlign: 'center', color: colors.textMuted, fontSize: 11, fontWeight: '700' },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -176,7 +178,7 @@ const styles = themed(() =>
     mvpRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
     mvpText: { color: colors.gold, fontSize: 11, fontWeight: '700' },
     statCol: {
-      width: 30,
+      width: 28,
       textAlign: 'center',
       color: colors.textSecondary,
       fontFamily: fonts.display,

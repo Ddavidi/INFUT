@@ -20,7 +20,7 @@ import {
   UpdatePeladaStatusInput,
   UpdateStatsInput,
 } from '../schemas/pelada.schema';
-import { rotateWinnerAtLimit, shuffleArray } from './rotation';
+import { assignImprovisedGoalkeepers, buildRotationRecord, rotateWinnerAtLimit, shuffleArray } from './rotation';
 
 export type PeladaGameMode = 'WINNER_STAYS_QUEUE' | 'FIXED_TEAMS';
 export type PeladaDrawMode = 'POSITION' | 'RANDOM' | 'MANUAL';
@@ -102,9 +102,20 @@ export interface StoredTeamsEnvelope {
   lastLoserPool: DrawnTeamPlayer[];
   lastRotationSummary: string | null;
   lastRotation?: RotationRecord | null;
+  /** Estado antes da ultima partida encerrada, para "desfazer" */
+  lastMatchUndo?: MatchUndo | null;
   config: PeladaGameConfig;
   votingStatus: PeladaVotingStatus;
   liveMatch?: LiveMatchState | null;
+}
+
+export interface MatchUndo {
+  matchId: string;
+  snapshot: Omit<StoredTeamsEnvelope, 'lastMatchUndo'>;
+  matchesBefore: string | null;
+  winIds: string[];
+  /** estado logo apos encerrar; se mudar (gol, troca, chamada), o desfazer deixa de valer */
+  afterKey: string;
 }
 
 export interface MatchRecord {
@@ -455,6 +466,10 @@ export class PeladaService {
           : null,
       votingStatus: parsed.votingStatus === 'CLOSED' ? 'CLOSED' : 'OPEN',
       liveMatch: this.parseLiveMatch(parsed.liveMatch),
+      lastMatchUndo:
+        parsed.lastMatchUndo && typeof parsed.lastMatchUndo === 'object' && parsed.lastMatchUndo.snapshot
+          ? parsed.lastMatchUndo
+          : null,
     };
   }
 
@@ -592,6 +607,9 @@ export class PeladaService {
       lastLoserPool: envelope.lastLoserPool,
       lastRotationSummary: envelope.lastRotationSummary,
       lastRotation: envelope.lastRotation || null,
+      canUndoLastMatch: Boolean(
+        envelope.lastMatchUndo && envelope.lastMatchUndo.afterKey === this.envelopeStateKey(envelope)
+      ),
       gameConfig: envelope.config,
       votingStatus: envelope.votingStatus,
       votesCastCount,
@@ -1264,76 +1282,21 @@ export class PeladaService {
       data: {
         goals: stats.goals,
         assists: stats.assists,
+        ...(stats.ownGoals !== undefined && { ownGoals: stats.ownGoals }),
       },
     });
 
     return this.getById(peladaId, actorUserId);
   }
 
-  /**
-   * Time sem goleiro: um jogador de linha vai para o gol de improviso.
-   * Mantem o improvisado atual se ele continua no time; quem esta fora perde a marcacao.
-   * O improvisado continua sendo jogador de linha para as regras de rotacao.
-   */
-  private assignImprovisedGoalkeepers(envelope: StoredTeamsEnvelope) {
-    for (const team of envelope.teams) {
-      const hasRealGk = team.players.some((p) => p.isGoalkeeper);
-      if (hasRealGk) {
-        team.players.forEach((p) => delete p.improvisedGoalkeeper);
-        continue;
-      }
-      const current = team.players.filter((p) => p.improvisedGoalkeeper);
-      if (current.length > 0) {
-        current.slice(1).forEach((p) => delete p.improvisedGoalkeeper);
-        continue;
-      }
-      const candidates = team.players.filter((p) => !p.isGoalkeeper);
-      if (candidates.length > 0) {
-        candidates[Math.floor(Math.random() * candidates.length)].improvisedGoalkeeper = true;
-      }
-    }
-    envelope.waitingQueue.forEach((p) => delete p.improvisedGoalkeeper);
-    envelope.lastLoserPool.forEach((p) => delete p.improvisedGoalkeeper);
-  }
-
-  /** Compara os times antes/depois de uma rotacao: quem entrou (e de onde) e quem saiu de cada time. */
-  private buildRotationRecord(
-    before: { teams: DrawnTeam[]; waitingQueue: DrawnTeamPlayer[]; lastLoserPool: DrawnTeamPlayer[] },
-    after: StoredTeamsEnvelope,
-    headline: string
-  ): RotationRecord | null {
-    const queueIds = new Set(before.waitingQueue.map((p) => p.id));
-    const poolIds = new Set(before.lastLoserPool.map((p) => p.id));
-    const teamOf = new Map<string, string>();
-    before.teams.forEach((t) => t.players.forEach((p) => teamOf.set(p.id, t.name)));
-
-    const teams = after.teams
-      .map((team) => {
-        const prev = before.teams.find((t) => t.name === team.name);
-        const prevIds = new Set((prev?.players || []).map((p) => p.id));
-        const nowIds = new Set(team.players.map((p) => p.id));
-        const entered = team.players
-          .filter((p) => !prevIds.has(p.id))
-          .map((p) => ({
-            id: p.id,
-            name: p.name,
-            goalkeeper: p.isGoalkeeper,
-            source: (queueIds.has(p.id)
-              ? 'QUEUE'
-              : poolIds.has(p.id)
-                ? 'POOL'
-                : teamOf.has(p.id)
-                  ? 'TEAM'
-                  : 'OUTSIDE') as RotationSource,
-          }));
-        const left = (prev?.players || [])
-          .filter((p) => !nowIds.has(p.id))
-          .map((p) => ({ id: p.id, name: p.name }));
-        return { name: team.name, entered, left };
-      })
-      .filter((t) => t.entered.length > 0 || t.left.length > 0);
-
-    return { headline, at: new Date().toISOString(), teams };
+  /** Chave do estado de jogo (times, fila, lances) para saber se algo mudou depois de encerrar a partida */
+  private envelopeStateKey(envelope: StoredTeamsEnvelope): string {
+    return JSON.stringify({
+      teams: envelope.teams.map((t) => [t.name, t.players.map((p) => p.id)]),
+      queue: envelope.waitingQueue.map((p) => p.id),
+      pool: envelope.lastLoserPool.map((p) => p.id),
+      events: envelope.liveMatch?.events?.length || 0,
+    });
   }
 
   private toDrawnPlayer(p: any): DrawnTeamPlayer {
@@ -1577,6 +1540,9 @@ export class PeladaService {
     const pelada = await this.ensureCanManage(peladaId, actorUserId);
 
     const envelope = this.parseTeamsEnvelope(pelada);
+    const undoSnapshot = JSON.parse(JSON.stringify({ ...envelope, lastMatchUndo: null }));
+    delete undoSnapshot.lastMatchUndo;
+    let undoWinIds: string[] = [];
     const teams = envelope.teams;
     const matches = this.safeJsonParse<MatchRecord[]>(pelada.matchesJson, []);
     const maxWins = envelope.config.maxConsecutiveWins || 0;
@@ -1609,6 +1575,7 @@ export class PeladaService {
       const winningTeam = teams.find((t) => t.name === winner);
       if (winningTeam && winningTeam.players.length > 0) {
         const winningIds = winningTeam.players.map((p) => p.id);
+        undoWinIds = winningIds;
         await prisma.peladaPlayer.updateMany({
           where: { id: { in: winningIds }, peladaId },
           data: { wins: { increment: 1 } },
@@ -1898,7 +1865,7 @@ export class PeladaService {
       envelope.lastRotationSummary = `${winner} atingiu o limite de ${maxWins} ${maxWins === 1 ? 'vitória' : 'vitórias'} seguidas!`;
     }
 
-    this.assignImprovisedGoalkeepers(envelope);
+    assignImprovisedGoalkeepers(envelope);
     if (envelope.lastRotationSummary !== summaryBefore) {
       const headline = winnerHitLimit
         ? `${winner} atingiu o limite de ${maxWins} ${maxWins === 1 ? 'vitória' : 'vitórias'} seguidas e saiu`
@@ -1911,10 +1878,18 @@ export class PeladaService {
             const streak = winnerTeam?.consecutiveWins || 1;
             return `${winner} venceu ${Math.max(data.scoreA, data.scoreB)} a ${Math.min(data.scoreA, data.scoreB)} e fica (${streak}ª vitória seguida)`;
           })();
-      envelope.lastRotation = this.buildRotationRecord(beforeRotation, envelope, headline);
+      envelope.lastRotation = buildRotationRecord(beforeRotation, envelope, headline);
     }
 
     envelope.liveMatch = this.pickNextMatchup(envelope, data.teamAName, data.teamBName, winner);
+
+    envelope.lastMatchUndo = {
+      matchId: newMatch.id,
+      snapshot: undoSnapshot,
+      matchesBefore: pelada.matchesJson ?? null,
+      winIds: undoWinIds,
+      afterKey: this.envelopeStateKey(envelope),
+    };
 
     await prisma.pelada.update({
       where: { id: peladaId },
@@ -2009,7 +1984,7 @@ export class PeladaService {
   }
 
   async addLiveGoal(peladaId: string, actorUserId: string, input: LiveGoalInput) {
-    let statsToApply: { scorerId: string | null; assistId: string | null } | null = null;
+    let statsToApply: { scorerId: string | null; assistId: string | null; ownGoalId?: string | null } | null = null;
 
     await this.mutateEnvelope(peladaId, actorUserId, (envelope, pelada) => {
       const live = this.requireLiveMatch(envelope, pelada);
@@ -2054,6 +2029,7 @@ export class PeladaService {
       statsToApply = {
         scorerId: input.ownGoal ? null : scorer?.id || null,
         assistId: assist?.id || null,
+        ownGoalId: input.ownGoal ? scorer?.id || null : null,
       };
     });
 
@@ -2062,7 +2038,7 @@ export class PeladaService {
   }
 
   async removeLiveGoal(peladaId: string, actorUserId: string, eventId: string) {
-    let statsToRevert: { scorerId: string | null; assistId: string | null } | null = null;
+    let statsToRevert: { scorerId: string | null; assistId: string | null; ownGoalId?: string | null } | null = null;
 
     await this.mutateEnvelope(peladaId, actorUserId, (envelope, pelada) => {
       const live = this.requireLiveMatch(envelope, pelada);
@@ -2074,6 +2050,7 @@ export class PeladaService {
       statsToRevert = {
         scorerId: removed.ownGoal ? null : removed.scorerId,
         assistId: removed.assistId,
+        ownGoalId: removed.ownGoal ? removed.scorerId : null,
       };
     });
 
@@ -2082,11 +2059,19 @@ export class PeladaService {
   }
 
   private async applyGoalStats(
-    stats: { scorerId: string | null; assistId: string | null } | null,
+    stats: { scorerId: string | null; assistId: string | null; ownGoalId?: string | null } | null,
     delta: 1 | -1
   ) {
     if (!stats) return;
     const ops: Promise<unknown>[] = [];
+    if (stats.ownGoalId) {
+      ops.push(
+        prisma.peladaPlayer.updateMany({
+          where: { id: stats.ownGoalId, ...(delta < 0 && { ownGoals: { gt: 0 } }) },
+          data: { ownGoals: { increment: delta } },
+        })
+      );
+    }
     if (stats.scorerId) {
       ops.push(
         prisma.peladaPlayer.updateMany({
@@ -2370,13 +2355,47 @@ export class PeladaService {
     envelope.lastRotationSummary = null;
     envelope.lastRotation = null;
     envelope.liveMatch = null;
-    this.assignImprovisedGoalkeepers(envelope);
+    assignImprovisedGoalkeepers(envelope);
 
     await prisma.pelada.update({
       where: { id: peladaId },
       data: {
         playersPerTeam: perTeam,
         teamsJson: JSON.stringify(envelope),
+      },
+    });
+
+    return this.getById(peladaId, actorUserId);
+  }
+
+  /** Desfaz a ultima partida encerrada (placar, rotacao e vitorias), se nada mudou depois. */
+  async undoLastMatch(peladaId: string, actorUserId: string) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const envelope = this.parseTeamsEnvelope(pelada);
+    const undo = envelope.lastMatchUndo;
+    if (!undo) {
+      throw this.createHttpError('Não há partida encerrada para desfazer.', 400);
+    }
+    if (undo.afterKey !== this.envelopeStateKey(envelope)) {
+      throw this.createHttpError(
+        'Algo mudou depois de encerrar a partida (gols, trocas ou chamada). Ajuste os times manualmente.',
+        409
+      );
+    }
+
+    if (undo.winIds.length > 0) {
+      await prisma.peladaPlayer.updateMany({
+        where: { id: { in: undo.winIds }, peladaId, wins: { gt: 0 } },
+        data: { wins: { decrement: 1 } },
+      });
+    }
+
+    const restored = { ...undo.snapshot, lastMatchUndo: null };
+    await prisma.pelada.update({
+      where: { id: peladaId },
+      data: {
+        teamsJson: JSON.stringify(restored),
+        matchesJson: undo.matchesBefore,
       },
     });
 
@@ -2452,7 +2471,7 @@ export class PeladaService {
     envelope.teams.forEach((t) => {
       if (t.players.some((p) => p.isGoalkeeper)) t.players.forEach((p) => delete p.improvisedGoalkeeper);
     });
-    this.assignImprovisedGoalkeepers(envelope);
+    assignImprovisedGoalkeepers(envelope);
     envelope.lastRotation = null;
     envelope.lastRotationSummary = summary;
 
@@ -2504,6 +2523,7 @@ export class PeladaService {
       games: number;
       goals: number;
       assists: number;
+      ownGoals: number;
       wins: number;
       mvps: number;
     };
@@ -2517,6 +2537,7 @@ export class PeladaService {
       games: 0,
       goals: 0,
       assists: 0,
+      ownGoals: 0,
       wins: 0,
       mvps: 0,
     });
@@ -2526,13 +2547,14 @@ export class PeladaService {
       if (played) entry.games += 1;
       entry.goals += p.goals || 0;
       entry.assists += p.assists || 0;
+      entry.ownGoals += p.ownGoals || 0;
       entry.wins += p.wins || 0;
       if (mvpWinnerId && mvpWinnerId === p.id) entry.mvps += 1;
       map.set(key, entry);
     };
     const sortEntries = (list: Entry[]) =>
       list
-        .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.wins > 0)
+        .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0)
         .sort(
           (a, b) =>
             b.goals - a.goals || b.assists - a.assists || b.mvps - a.mvps || b.wins - a.wins || a.name.localeCompare(b.name)
@@ -2617,7 +2639,7 @@ export class PeladaService {
     envelope.lastRotationSummary = null;
     envelope.lastRotation = null;
     envelope.liveMatch = null;
-    this.assignImprovisedGoalkeepers(envelope);
+    assignImprovisedGoalkeepers(envelope);
 
     await prisma.pelada.update({
       where: { id: peladaId },

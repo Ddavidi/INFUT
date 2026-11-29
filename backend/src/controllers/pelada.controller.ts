@@ -396,4 +396,13 @@ export class PeladaController {
       next(error);
     }
   }
+
+  async undoLastMatch(req: Request, res: Response, next: NextFunction) {
+    try {
+      const pelada = await peladaService.undoLastMatch(String(req.params.id), req.user!.userId);
+      res.status(200).json(pelada);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
