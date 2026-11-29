@@ -546,16 +546,14 @@ export function LivePeladaScreen({ navigation, route }: Props) {
           <TouchableOpacity
             style={[
               styles.sbGoalBtn,
-              { backgroundColor: color },
-              needsOutline(color) && { borderWidth: 1, borderColor: colors.borderStrong },
             ]}
             disabled={actionLoading}
             onPress={() => openGoalModal(teamName)}
             accessibilityRole="button"
             accessibilityLabel={`Marcar gol do ${teamName}`}
           >
-            <Ionicons name="football" size={15} color={textOnColor(color)} />
-            <Text style={[styles.sbGoalText, { color: textOnColor(color) }]}>Gol</Text>
+            <Ionicons name="football" size={15} color={colors.textInverse} />
+            <Text style={styles.sbGoalText}>Gol</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -1521,8 +1519,9 @@ const styles = themed(() => StyleSheet.create({
     minWidth: 96,
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.md,
+    backgroundColor: colors.primary,
   },
-  sbGoalText: { fontSize: fonts.sizes.md - 1, fontWeight: '800' },
+  sbGoalText: { color: colors.textInverse, fontSize: fonts.sizes.md - 1, fontWeight: '800' },
   sbCenter: { minWidth: 120, alignItems: 'center', paddingTop: 4 },
   sbScore: {
     fontFamily: fonts.display,
