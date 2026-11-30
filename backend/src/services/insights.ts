@@ -193,9 +193,28 @@ export interface StatLine {
   ownGoals: number;
   wins: number;
   mvps: number;
+  // defesa (automatico, a partir do placar de cada partida)
+  matches?: number;
+  cleanSheets?: number;
+  goalsConceded?: number;
+  plusMinus?: number;
+  bestUnbeaten?: number;
+  gkMatches?: number;
+  gkCleanSheets?: number;
+  // votos na selecao da pelada
+  lineupGkVotes?: number;
+  lineupDefVotes?: number;
 }
 
-export type AwardKind = 'TOP_SCORER' | 'TOP_ASSISTS' | 'MVP' | 'MOST_WINS' | 'IRON_MAN';
+export type AwardKind =
+  | 'TOP_SCORER'
+  | 'TOP_ASSISTS'
+  | 'MVP'
+  | 'MOST_WINS'
+  | 'IRON_MAN'
+  | 'WALL'
+  | 'GOALKEEPER'
+  | 'SHERIFF';
 
 export interface SeasonAward {
   kind: AwardKind;
@@ -211,6 +230,9 @@ const AWARD_DEFS: { kind: AwardKind; title: string; unit: [string, string]; fiel
   { kind: 'MVP', title: 'Craque da temporada', unit: ['MVP', 'MVPs'], field: 'mvps' },
   { kind: 'MOST_WINS', title: 'Mais vitórias', unit: ['vitória', 'vitórias'], field: 'wins' },
   { kind: 'IRON_MAN', title: 'Presença de ferro', unit: ['jogo', 'jogos'], field: 'games' },
+  { kind: 'WALL', title: 'Muralha', unit: ['jogo sem sofrer gol', 'jogos sem sofrer gol'], field: 'gkCleanSheets' },
+  { kind: 'GOALKEEPER', title: 'Paredão da temporada', unit: ['voto no gol', 'votos no gol'], field: 'lineupGkVotes' },
+  { kind: 'SHERIFF', title: 'Xerife da temporada', unit: ['voto na zaga', 'votos na zaga'], field: 'lineupDefVotes' },
 ];
 
 /** Premios da temporada: o maior em cada estatistica (empates dividem o premio). */
@@ -305,6 +327,8 @@ export function balanceBySkill<T>(
 export interface LineupVote {
   goalkeeperId: string | null;
   lineIds: string[];
+  /** quem foi escalado na linha de defesa (subconjunto de lineIds) */
+  defenseIds?: string[];
 }
 
 export interface LineupCandidate {
@@ -348,9 +372,13 @@ export function parseLineupVote(raw: string | null | undefined): LineupVote | nu
   try {
     const v = JSON.parse(raw);
     if (!v || !Array.isArray(v.lineIds)) return null;
+    const lineIds = v.lineIds.filter((x: unknown) => typeof x === 'string');
     return {
       goalkeeperId: typeof v.goalkeeperId === 'string' ? v.goalkeeperId : null,
-      lineIds: v.lineIds.filter((x: unknown) => typeof x === 'string'),
+      lineIds,
+      ...(Array.isArray(v.defenseIds)
+        ? { defenseIds: v.defenseIds.filter((x: unknown) => typeof x === 'string' && lineIds.includes(x)) }
+        : {}),
     };
   } catch {
     return null;
@@ -373,10 +401,16 @@ export function compareByStats(a: LineupCandidate, b: LineupCandidate): number {
  * Selecao da pelada: o goleiro mais votado no gol e os N mais votados na linha.
  * Empate de votos se resolve pelas estatisticas. So entra quem recebeu voto.
  */
-export function buildTeamOfTheDay(votes: LineupVote[], candidates: LineupCandidate[], lineSize: number) {
+export function buildTeamOfTheDay(
+  votes: LineupVote[],
+  candidates: LineupCandidate[],
+  lineSize: number,
+  defenseSize = 0
+) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const gk = new Map<string, number>();
   const line = new Map<string, number>();
+  const defense = new Map<string, number>();
   let voters = 0;
   for (const v of votes) {
     let counted = false;
@@ -389,6 +423,9 @@ export function buildTeamOfTheDay(votes: LineupVote[], candidates: LineupCandida
       line.set(id, (line.get(id) || 0) + 1);
       counted = true;
     }
+    for (const id of new Set(v.defenseIds || [])) {
+      if (byId.has(id) && id !== v.goalkeeperId) defense.set(id, (defense.get(id) || 0) + 1);
+    }
     if (counted) voters++;
   }
   const rank = (map: Map<string, number>, exclude: Set<string>) =>
@@ -399,5 +436,82 @@ export function buildTeamOfTheDay(votes: LineupVote[], candidates: LineupCandida
 
   const goalkeeper: LineupPick | null = rank(gk, new Set())[0] || null;
   const lineup: LineupPick[] = rank(line, new Set(goalkeeper ? [goalkeeper.id] : [])).slice(0, lineupSizeFor(lineSize));
-  return { voters, goalkeeper, line: lineup };
+
+  // Xerife do dia: mais votado na zaga (empate pelas estatisticas)
+  const sheriffRank = rank(defense, new Set(goalkeeper ? [goalkeeper.id] : []));
+  const sheriff = sheriffRank[0] ? { ...sheriffRank[0], votes: sheriffRank[0].votes } : null;
+
+  // Posicoes no campo (da defesa para o ataque): na zaga quem mais teve votos de zaga;
+  // no resto, os mais votados ficam mais a frente
+  const defVotes = (id: string) => defense.get(id) || 0;
+  const zaga = [...lineup]
+    .sort((a, b) => defVotes(b.id) - defVotes(a.id) || b.votes - a.votes || compareByStats(a, b))
+    .slice(0, Math.min(defenseSize, lineup.length))
+    .filter((p) => defVotes(p.id) > 0);
+  const resto = lineup.filter((p) => !zaga.includes(p)).sort((a, b) => a.votes - b.votes || compareByStats(b, a));
+  const lineBySlot = [...zaga, ...resto];
+  return { voters, goalkeeper, line: lineup, lineBySlot, sheriff };
+}
+
+// ---------------- Estatisticas de defesa (automaticas, a partir do placar) ----------------
+
+export interface MatchLike {
+  scoreA: number;
+  scoreB: number;
+  /** quem estava em cada time nesta partida (ids ou chaves de jogador) */
+  teamAPlayerIds?: string[];
+  teamBPlayerIds?: string[];
+  /** quem estava no gol (goleiro ou improvisado) */
+  goalkeeperIds?: string[];
+}
+
+export interface DefenseLine {
+  /** partidas jogadas (com escalacao registrada) */
+  matches: number;
+  /** partidas em que o time nao sofreu gol */
+  cleanSheets: number;
+  goalsConceded: number;
+  /** gols feitos menos sofridos pelo time com ele em campo */
+  plusMinus: number;
+  /** maior sequencia de partidas sem perder */
+  bestUnbeaten: number;
+  /** partidas no gol e sem sofrer gol como goleiro */
+  gkMatches: number;
+  gkCleanSheets: number;
+}
+
+export function emptyDefense(): DefenseLine {
+  return { matches: 0, cleanSheets: 0, goalsConceded: 0, plusMinus: 0, bestUnbeaten: 0, gkMatches: 0, gkCleanSheets: 0 };
+}
+
+/** Soma as estatisticas de defesa de cada jogador; partidas em ordem cronologica (para a invencibilidade). */
+export function defenseStatsFromMatches(matches: MatchLike[]): Map<string, DefenseLine> {
+  const out = new Map<string, DefenseLine>();
+  const streak = new Map<string, number>();
+  for (const m of matches) {
+    if (!m.teamAPlayerIds || !m.teamBPlayerIds) continue; // partida antiga, sem escalacao
+    const gks = new Set(m.goalkeeperIds || []);
+    const sides: [string[], number, number][] = [
+      [m.teamAPlayerIds, m.scoreA, m.scoreB],
+      [m.teamBPlayerIds, m.scoreB, m.scoreA],
+    ];
+    for (const [ids, scored, conceded] of sides) {
+      for (const id of new Set(ids)) {
+        const d = out.get(id) || emptyDefense();
+        d.matches += 1;
+        d.goalsConceded += conceded;
+        d.plusMinus += scored - conceded;
+        if (conceded === 0) d.cleanSheets += 1;
+        if (gks.has(id)) {
+          d.gkMatches += 1;
+          if (conceded === 0) d.gkCleanSheets += 1;
+        }
+        const s = scored >= conceded ? (streak.get(id) || 0) + 1 : 0;
+        streak.set(id, s);
+        d.bestUnbeaten = Math.max(d.bestUnbeaten, s);
+        out.set(id, d);
+      }
+    }
+  }
+  return out;
 }

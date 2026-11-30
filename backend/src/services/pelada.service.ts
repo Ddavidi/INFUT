@@ -13,6 +13,7 @@ import {
   balanceBySkill,
   buildMonthlyCash,
   buildTeamOfTheDay,
+  defenseStatsFromMatches,
   lineupFormation,
   lineupSizeFor,
   parseLineupVote,
@@ -160,6 +161,10 @@ export interface MatchRecord {
   winner: string;
   finishedAt: string;
   events?: LiveGoalEvent[];
+  /** quem estava em cada time nesta partida (para as estatisticas de defesa) */
+  teamAPlayerIds?: string[];
+  teamBPlayerIds?: string[];
+  goalkeeperIds?: string[];
 }
 
 type PricedPelada = {
@@ -656,7 +661,8 @@ export class PeladaService {
           ownGoals: p.ownGoals || 0,
           mvpVotes: mvpVotesById[p.id] || 0,
         })),
-        lineupSize
+        lineupSize,
+        lineupFormation(lineupSize)[0]
       );
     }
     // quem ainda nao votou (so o nome; o voto continua secreto)
@@ -811,14 +817,15 @@ export class PeladaService {
   /** Gols, assistencias, vitorias, jogos e MVPs somados num conjunto de edicoes. */
   private buildStatLines(editions: any[]): StatLine[] {
     const map = new Map<string, StatLine>();
-    for (const edition of editions) {
-      const played = edition.status !== 'OPEN';
-      const confirmed = (edition.players || []).filter((p: any) => p.status === 'CONFIRMED');
-      const votes = this.buildVoteRanking(confirmed, 'votedMvpForId');
-      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
-      for (const p of confirmed) {
-        const key = this.playerKey(p);
-        const line = map.get(key) || {
+    const ordered = [...editions].sort(
+      (a, b) => new Date(a.dateTime || 0).getTime() - new Date(b.dateTime || 0).getTime()
+    );
+    const allMatches: any[] = [];
+    const ensure = (p: any) => {
+      const key = this.playerKey(p);
+      const line =
+        map.get(key) ||
+        ({
           key,
           name: p.user?.name || p.guestName || 'Convidado',
           photoUrl: p.user?.photoUrl || null,
@@ -829,18 +836,73 @@ export class PeladaService {
           ownGoals: 0,
           wins: 0,
           mvps: 0,
-        };
+          lineupGkVotes: 0,
+          lineupDefVotes: 0,
+        } as StatLine);
+      map.set(key, line);
+      return line;
+    };
+    for (const edition of ordered) {
+      const played = edition.status !== 'OPEN';
+      const confirmed = (edition.players || []).filter((p: any) => p.status === 'CONFIRMED');
+      const pool = new Set(votingPool(edition.players || []).map((p: any) => p.id));
+      const votes = this.buildVoteRanking(confirmed, 'votedMvpForId').filter((v) => pool.has(v.playerId));
+      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      const keyById = new Map<string, string>();
+      for (const p of edition.players || []) keyById.set(p.id, this.playerKey(p));
+      for (const p of confirmed) {
+        const line = ensure(p);
         if (played) line.games += 1;
         line.goals += p.goals || 0;
         line.assists += p.assists || 0;
         line.ownGoals += p.ownGoals || 0;
         line.wins += p.wins || 0;
         if (mvpWinnerId && mvpWinnerId === p.id) line.mvps += 1;
-        map.set(key, line);
+      }
+      // votos na selecao da pelada (gol e zaga), so depois de fechar
+      if (edition.status === 'FINISHED') {
+        for (const voter of edition.players || []) {
+          const v = parseLineupVote(voter.lineupVote);
+          if (!v) continue;
+          if (v.goalkeeperId && pool.has(v.goalkeeperId)) {
+            const target = (edition.players || []).find((x: any) => x.id === v.goalkeeperId);
+            if (target) ensure(target).lineupGkVotes! += 1;
+          }
+          for (const id of v.defenseIds || []) {
+            const target = pool.has(id) ? (edition.players || []).find((x: any) => x.id === id) : null;
+            if (target) ensure(target).lineupDefVotes! += 1;
+          }
+        }
+      }
+      // partidas com escalacao -> estatisticas de defesa (ids trocados pela chave do jogador)
+      const matches = this.safeJsonParse<MatchRecord[]>(edition.matchesJson, []);
+      for (const m of matches) {
+        if (!m.teamAPlayerIds || !m.teamBPlayerIds) continue;
+        const toKeys = (ids: string[] = []) => ids.map((id) => keyById.get(id)).filter(Boolean) as string[];
+        allMatches.push({
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          teamAPlayerIds: toKeys(m.teamAPlayerIds),
+          teamBPlayerIds: toKeys(m.teamBPlayerIds),
+          goalkeeperIds: toKeys(m.goalkeeperIds),
+        });
       }
     }
+    const defense = defenseStatsFromMatches(allMatches);
+    for (const line of map.values()) {
+      const d = defense.get(line.key);
+      Object.assign(line, {
+        matches: d?.matches || 0,
+        cleanSheets: d?.cleanSheets || 0,
+        goalsConceded: d?.goalsConceded || 0,
+        plusMinus: d?.plusMinus || 0,
+        bestUnbeaten: d?.bestUnbeaten || 0,
+        gkMatches: d?.gkMatches || 0,
+        gkCleanSheets: d?.gkCleanSheets || 0,
+      });
+    }
     return Array.from(map.values())
-      .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0)
+      .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0 || (e.matches || 0) > 0)
       .sort(
         (a, b) =>
           b.goals - a.goals || b.assists - a.assists || b.mvps - a.mvps || b.wins - a.wins || a.name.localeCompare(b.name)
@@ -937,8 +999,8 @@ export class PeladaService {
           title: true,
           status: true,
           dateTime: true,
+          matchesJson: true,
           players: {
-            where: { status: 'CONFIRMED' },
             include: { user: { select: { id: true, name: true, photoUrl: true } } },
           },
         },
@@ -1992,6 +2054,11 @@ export class PeladaService {
       if (teamBObj) teamBObj.consecutiveWins = 0;
     }
 
+    const rosterA = teams.find((t) => t.name === data.teamAName);
+    const rosterB = teams.find((t) => t.name === data.teamBName);
+    const inGoal = [...(rosterA?.players || []), ...(rosterB?.players || [])]
+      .filter((p) => p.isGoalkeeper || p.improvisedGoalkeeper)
+      .map((p) => p.id);
     const newMatch: MatchRecord = {
       id: String(Date.now()),
       teamAName: data.teamAName,
@@ -2001,6 +2068,13 @@ export class PeladaService {
       winner,
       finishedAt: new Date().toISOString(),
       ...(liveEvents ? { events: liveEvents } : {}),
+      ...(rosterA && rosterB
+        ? {
+          teamAPlayerIds: rosterA.players.map((p) => p.id),
+          teamBPlayerIds: rosterB.players.map((p) => p.id),
+          goalkeeperIds: inGoal,
+        }
+        : {}),
     };
 
     matches.push(newMatch);
@@ -2637,7 +2711,11 @@ export class PeladaService {
   }
 
   /** Salva a selecao da pelada montada pelo jogador (goleiro + jogadores de linha). */
-  async voteLineup(peladaId: string, voterUserId: string, input: { goalkeeperId: string; lineIds: string[] }) {
+  async voteLineup(
+    peladaId: string,
+    voterUserId: string,
+    input: { goalkeeperId: string; lineIds: string[]; defenseIds?: string[] }
+  ) {
     const pelada: any = await this.ensurePeladaExists(peladaId);
     if (pelada.status !== 'FINISHED') {
       throw this.createHttpError('A seleção abre quando a pelada for encerrada.', 400);
@@ -2683,9 +2761,10 @@ export class PeladaService {
       throw this.createHttpError('Só dá para escolher quem jogou esta pelada.', 400);
     }
 
+    const defenseIds = (input.defenseIds || []).filter((id) => lineIds.includes(id));
     await prisma.peladaPlayer.update({
       where: { id: voter.id },
-      data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds }) },
+      data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds, defenseIds }) },
     });
     return this.getById(peladaId, voterUserId);
   }
@@ -3128,8 +3207,8 @@ export class PeladaService {
         id: true,
         status: true,
         dateTime: true,
+        matchesJson: true,
         players: {
-          where: { status: 'CONFIRMED' },
           include: { user: { select: { id: true, name: true, photoUrl: true } } },
         },
       },
@@ -3143,69 +3222,10 @@ export class PeladaService {
       if (!anyMember) throw this.createHttpError('Você não participa desta pelada', 403);
     }
 
-    type Entry = {
-      key: string;
-      name: string;
-      photoUrl: string | null;
-      userId: string | null;
-      games: number;
-      goals: number;
-      assists: number;
-      ownGoals: number;
-      wins: number;
-      mvps: number;
-    };
-
-    const keyOf = (p: any) => (p.userId ? `u:${p.userId}` : `g:${normalizeText(p.guestName || 'convidado')}`);
-    const toEntry = (p: any): Entry => ({
-      key: keyOf(p),
-      name: p.user?.name || p.guestName || 'Convidado',
-      photoUrl: p.user?.photoUrl || null,
-      userId: p.userId || null,
-      games: 0,
-      goals: 0,
-      assists: 0,
-      ownGoals: 0,
-      wins: 0,
-      mvps: 0,
-    });
-    const accumulate = (map: Map<string, Entry>, p: any, mvpWinnerId: string | null, played: boolean) => {
-      const key = keyOf(p);
-      const entry = map.get(key) || toEntry(p);
-      if (played) entry.games += 1;
-      entry.goals += p.goals || 0;
-      entry.assists += p.assists || 0;
-      entry.ownGoals += p.ownGoals || 0;
-      entry.wins += p.wins || 0;
-      if (mvpWinnerId && mvpWinnerId === p.id) entry.mvps += 1;
-      map.set(key, entry);
-    };
-    const sortEntries = (list: Entry[]) =>
-      list
-        .filter((e) => e.games > 0 || e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0)
-        .sort(
-          (a, b) =>
-            b.goals - a.goals || b.assists - a.assists || b.mvps - a.mvps || b.wins - a.wins || a.name.localeCompare(b.name)
-        );
-
-    const series = new Map<string, Entry>();
-    let editionEntries: Entry[] = [];
-    let finishedCount = 0;
-    for (const edition of editions) {
-      const played = edition.status !== 'OPEN';
-      if (edition.status === 'FINISHED') finishedCount += 1;
-      const votes = this.buildVoteRanking(
-        edition.players.map((p: any) => ({ ...p, displayName: p.user?.name || p.guestName })),
-        'votedMvpForId'
-      );
-      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
-      const editionMap = new Map<string, Entry>();
-      for (const p of edition.players) {
-        accumulate(series, p, mvpWinnerId, played);
-        if (edition.id === peladaId) accumulate(editionMap, p, mvpWinnerId, true);
-      }
-      if (edition.id === peladaId) editionEntries = sortEntries(Array.from(editionMap.values()));
-    }
+    const finishedCount = editions.filter((e) => e.status === 'FINISHED').length;
+    const thisEditionOnly = editions.filter((e) => e.id === peladaId);
+    const editionEntries = this.buildStatLines(thisEditionOnly);
+    const seriesEntries = this.buildStatLines(editions);
 
     const seasonsMap = new Map<string, Season>();
     for (const e of editions) {
@@ -3221,7 +3241,7 @@ export class PeladaService {
     return {
       editionsCount: finishedCount,
       edition: editionEntries,
-      series: sortEntries(Array.from(series.values())),
+      series: seriesEntries,
       seasons: Array.from(seasonsMap.values())
         .sort((a, b) => b.id.localeCompare(a.id))
         .map((s) => ({ id: s.id, label: s.label, shortLabel: s.shortLabel })),

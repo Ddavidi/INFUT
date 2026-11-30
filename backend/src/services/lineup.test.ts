@@ -71,3 +71,21 @@ test('voto salvo invalido vira null', () => {
   assert.equal(parseLineupVote(null), null);
   assert.deepEqual(parseLineupVote('{"goalkeeperId":"g","lineIds":["a",2]}'), { goalkeeperId: 'g', lineIds: ['a'] });
 });
+
+test('xerife do dia e zaga ficam com quem teve mais votos na defesa', () => {
+  const cands = [C('gk'), C('z1', { goals: 0 }), C('z2'), C('a1', { goals: 4 }), C('a2', { goals: 2 })];
+  const r = buildTeamOfTheDay(
+    [
+      { goalkeeperId: 'gk', lineIds: ['z1', 'z2', 'a1'], defenseIds: ['z1', 'z2'] },
+      { goalkeeperId: 'gk', lineIds: ['z1', 'a1', 'a2'], defenseIds: ['z1', 'a2'] },
+      { goalkeeperId: 'gk', lineIds: ['a1', 'z1', 'z2'], defenseIds: ['z2'] },
+    ],
+    cands,
+    3,
+    2
+  );
+  assert.equal(r.sheriff?.id, 'z1'); // z1 e z2 com 2 votos de zaga; z1 tem mais votos no total
+  assert.deepEqual(r.line.map((p) => p.id), ['a1', 'z1', 'z2']);
+  // zaga primeiro (defesa -> ataque), mais votado na frente
+  assert.deepEqual(r.lineBySlot.map((p) => p.id), ['z1', 'z2', 'a1']);
+});

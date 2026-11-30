@@ -335,7 +335,7 @@ export function PostGameScreen({ navigation, route }: Props) {
     return p ? { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null } : null;
   };
 
-  async function handleSubmitLineup(vote: { goalkeeperId: string; lineIds: string[] }) {
+  async function handleSubmitLineup(vote: { goalkeeperId: string; lineIds: string[]; defenseIds: string[] }) {
     if (!pelada) return;
     setLineupSaving(true);
     try {
@@ -350,8 +350,8 @@ export function PostGameScreen({ navigation, route }: Props) {
   }
 
   const team = lineup?.teamOfTheDay;
-  // no resultado, os mais votados ficam no ataque
-  const resultLine = team ? [...team.line].reverse() : [];
+  // no resultado: zaga com quem teve mais votos de zaga; os mais votados mais a frente
+  const resultLine = team ? team.lineBySlot || [...team.line].reverse() : [];
   const lineupCard = lineup ? (
     isVotingOpen ? (
       <View style={styles.pgCard}>
@@ -410,8 +410,25 @@ export function PostGameScreen({ navigation, route }: Props) {
           line={Array.from({ length: lineup.size }, (_, i) => resultLine[i] || null)}
           showVotes
         />
+        <View style={styles.pgAwardsRow}>
+          {team.goalkeeper ? (
+            <View style={styles.pgAwardChip}>
+              <MaterialCommunityIcons name="hand-back-right" size={13} color={colors.gold} />
+              <Text style={styles.pgAwardText}>Paredão: {team.goalkeeper.name.split(' ')[0]}</Text>
+            </View>
+          ) : null}
+          {team.sheriff ? (
+            <View style={styles.pgAwardChip}>
+              <MaterialCommunityIcons name="police-badge" size={13} color={colors.gold} />
+              <Text style={styles.pgAwardText}>
+                Xerife: {team.sheriff.name.split(' ')[0]} ({team.sheriff.votes})
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text style={styles.pgAutoCloseText}>
-          O número é quantos votos cada um teve. Empate decidido por gols, assistências e vitórias.
+          O número é quantos votos cada um teve. Xerife é quem mais foi escalado na zaga. Empate decidido por gols,
+          assistências e vitórias.
         </Text>
       </View>
     ) : null
@@ -998,6 +1015,17 @@ const styles = themed(() => StyleSheet.create({
   },
   pgSecondaryText: { color: colors.textPrimary, fontSize: fonts.sizes.sm + 1, fontWeight: '700' },
   pgCardBtn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  pgAwardsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  pgAwardChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: colors.goldSoft,
+  },
+  pgAwardText: { color: colors.textPrimary, fontSize: 12, fontWeight: '700' },
   pgAutoClose: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
   pgAutoCloseText: { color: colors.textMuted, fontSize: fonts.sizes.xs + 1 },
   pgOrgRow: { flexDirection: 'row', gap: spacing.sm },

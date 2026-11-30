@@ -15,6 +15,19 @@ export const AWARD_ICONS: Record<SeasonAwardKind, { icon: any; lib: 'ion' | 'mci
   MVP: { icon: 'trophy', lib: 'ion' },
   MOST_WINS: { icon: 'medal', lib: 'ion' },
   IRON_MAN: { icon: 'shield-checkmark', lib: 'ion' },
+  WALL: { icon: 'shield', lib: 'ion' },
+  GOALKEEPER: { icon: 'hand-back-right', lib: 'mci' },
+  SHERIFF: { icon: 'police-badge', lib: 'mci' },
+};
+
+type View_ = 'attack' | 'defense';
+
+const plus = (n: number) => (n > 0 ? `+${n}` : String(n));
+
+/** "Pedro Marra Turra" -> "Pedro T." */
+const shortName = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  return parts.length <= 1 ? name : `${parts[0]} ${parts[parts.length - 1][0]}.`;
 };
 
 function AwardCard({ award }: { award: SeasonAward }) {
@@ -59,6 +72,7 @@ interface Props {
 export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
   const [scope, setScope] = useState<Scope>(pelada.status === 'OPEN' ? 'season' : 'edition');
   const [seasonId, setSeasonId] = useState<string | undefined>(undefined);
+  const [view, setView] = useState<View_>('attack');
   const [data, setData] = useState<PeladaRanking | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,6 +102,15 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
         : data.series
     : [];
   const showGames = scope !== 'edition';
+  const defenseList = [...list]
+    .filter((e) => (e.matches || 0) > 0)
+    .sort(
+      (a, b) =>
+        (b.cleanSheets || 0) - (a.cleanSheets || 0) ||
+        (b.plusMinus || 0) - (a.plusMinus || 0) ||
+        (a.goalsConceded || 0) - (b.goalsConceded || 0) ||
+        a.name.localeCompare(b.name)
+    );
   const hasGames = list.some((e) => e.goals > 0 || e.assists > 0 || e.ownGoals > 0 || e.wins > 0 || e.mvps > 0);
 
   return (
@@ -126,6 +149,29 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
               : 'Temporada por semestre.'
             : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} encerradas)` : ''}.`}
       </Text>
+
+      <View style={styles.viewRow} accessibilityRole="tablist">
+        {(
+          [
+            { key: 'attack', label: 'Ataque', icon: 'football' },
+            { key: 'defense', label: 'Defesa', icon: 'shield' },
+          ] as { key: View_; label: string; icon: any }[]
+        ).map((opt) => {
+          const selected = view === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              onPress={() => setView(opt.key)}
+              style={[styles.viewBtn, selected && styles.viewBtnActive]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+            >
+              <Ionicons name={opt.icon} size={13} color={selected ? colors.primary : colors.textSecondary} />
+              <Text style={[styles.viewText, selected && styles.viewTextActive]}>{opt.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {scope === 'season' && data?.seasons && data.seasons.length > 1 ? (
         <View style={styles.seasonRow}>
@@ -167,6 +213,74 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
               ? 'Nenhuma pelada jogada nesta temporada ainda.'
               : 'O ranking aparece depois da primeira pelada jogada.'}
         </Text>
+      ) : view === 'defense' ? (
+        defenseList.length === 0 ? (
+          <Text style={styles.empty}>
+            As estatísticas de defesa saem do placar de cada partida encerrada no ao vivo (contam a partir de agora).
+          </Text>
+        ) : (
+          <View style={styles.list}>
+            <View style={styles.legend}>
+              <Text style={[styles.legendText, { flex: 1 }]}>Jogador</Text>
+              <Text style={styles.legendColNarrow}>SG</Text>
+              <Text style={styles.legendColNarrow}>GS</Text>
+              <Text style={styles.legendColWide}>+/-</Text>
+              <Text style={styles.legendColNarrow}>INV</Text>
+              <Text style={styles.legendColNarrow}>P</Text>
+            </View>
+            {defenseList.map((e, i) => {
+              const isMe = Boolean(currentUserId && e.userId === currentUserId);
+              const isGk = (e.gkMatches || 0) * 2 >= (e.matches || 0) && (e.gkMatches || 0) > 0;
+              const tags = [
+                isGk ? `gol · ${e.gkCleanSheets || 0} SG` : null,
+                e.lineupDefVotes ? `zaga ${e.lineupDefVotes}★` : null,
+                e.lineupGkVotes ? `gol ${e.lineupGkVotes}★` : null,
+              ].filter(Boolean);
+              return (
+                <View key={e.key} style={[styles.row, isMe && styles.rowMe]}>
+                  <Text style={[styles.pos, i === 0 && { color: colors.gold }]}>{i + 1}</Text>
+                  <Avatar
+                    name={e.name}
+                    photoUrl={e.photoUrl}
+                    size={32}
+                    borderColor={i === 0 ? colors.gold : colors.borderStrong}
+                    borderWidth={i === 0 ? 2 : 1}
+                  />
+                  <View style={styles.nameCol}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {shortName(e.name)}
+                      {isMe ? <Text style={styles.me}> · você</Text> : null}
+                    </Text>
+                    {tags.length ? (
+                      <Text style={styles.defTag} numberOfLines={1}>
+                        {tags.join(' · ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.statColNarrow, styles.statStrong]}>{e.cleanSheets || 0}</Text>
+                  <Text style={styles.statColNarrow}>{e.goalsConceded || 0}</Text>
+                  <Text
+                    style={[
+                      styles.statColWide,
+                      (e.plusMinus || 0) > 0 && { color: colors.success },
+                      (e.plusMinus || 0) < 0 && { color: colors.error },
+                    ]}
+                  >
+                    {plus(e.plusMinus || 0)}
+                  </Text>
+                  <Text style={styles.statColNarrow}>{e.bestUnbeaten || 0}</Text>
+                  <Text style={styles.statColNarrow}>{e.matches || 0}</Text>
+                </View>
+              );
+            })}
+            <View style={styles.footRow}>
+              <Ionicons name="shield" size={11} color={colors.textMuted} />
+              <Text style={styles.footText}>
+                SG sem sofrer gol · GS gols sofridos · +/- saldo com ele em campo · INV maior sequência sem perder · P partidas · ★ votos na seleção
+              </Text>
+            </View>
+          </View>
+        )
       ) : (
         <View style={styles.list}>
           <View style={styles.legend}>
@@ -300,6 +414,41 @@ const styles = themed(() =>
     awardWho: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     awardName: { flex: 1, color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
     awardValue: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
+    viewRow: { flexDirection: 'row', gap: 6 },
+    viewBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      minHeight: 30,
+      paddingHorizontal: 12,
+      borderRadius: borderRadius.full,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    viewBtnActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
+    viewText: { color: colors.textSecondary, fontSize: 12, fontWeight: '700' },
+    viewTextActive: { color: colors.primary },
+    legendColNarrow: { width: 24, textAlign: 'center', color: colors.textMuted, fontSize: 10, fontWeight: '700' },
+    statColNarrow: {
+      width: 24,
+      textAlign: 'center',
+      color: colors.textSecondary,
+      fontFamily: fonts.display,
+      fontSize: 16,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    legendColWide: { width: 30, textAlign: 'center', color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+    statColWide: {
+      width: 30,
+      textAlign: 'center',
+      color: colors.textSecondary,
+      fontFamily: fonts.display,
+      fontSize: 17,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    defTag: { color: colors.textMuted, fontSize: 11 },
     footRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: spacing.xs, flexWrap: 'wrap' },
     footText: { color: colors.textMuted, fontSize: 11, marginRight: 6 },
   })

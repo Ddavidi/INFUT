@@ -187,9 +187,28 @@ export interface PeladaRankingEntry {
   ownGoals: number;
   wins: number;
   mvps: number;
+  /** defesa (automatico, partidas com escalacao registrada) */
+  matches?: number;
+  cleanSheets?: number;
+  goalsConceded?: number;
+  plusMinus?: number;
+  bestUnbeaten?: number;
+  gkMatches?: number;
+  gkCleanSheets?: number;
+  /** votos na selecao da pelada: no gol e na zaga */
+  lineupGkVotes?: number;
+  lineupDefVotes?: number;
 }
 
-export type SeasonAwardKind = 'TOP_SCORER' | 'TOP_ASSISTS' | 'MVP' | 'MOST_WINS' | 'IRON_MAN';
+export type SeasonAwardKind =
+  | 'TOP_SCORER'
+  | 'TOP_ASSISTS'
+  | 'MVP'
+  | 'MOST_WINS'
+  | 'IRON_MAN'
+  | 'WALL'
+  | 'GOALKEEPER'
+  | 'SHERIFF';
 
 export interface SeasonAward {
   kind: SeasonAwardKind;
@@ -448,5 +467,13 @@ export interface PeladaLineup {
   votesCount: number;
   myVote: { goalkeeperId: string | null; lineIds: string[] } | null;
   /** resultado (so depois de fechar a votacao) */
-  teamOfTheDay: { voters: number; goalkeeper: LineupPickResult | null; line: LineupPickResult[] } | null;
+  teamOfTheDay: {
+    voters: number;
+    goalkeeper: LineupPickResult | null;
+    line: LineupPickResult[];
+    /** linha na ordem do campo (defesa -> ataque) */
+    lineBySlot?: LineupPickResult[];
+    /** mais votado na zaga */
+    sheriff?: LineupPickResult | null;
+  } | null;
 }

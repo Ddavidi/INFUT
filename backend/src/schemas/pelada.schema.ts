@@ -144,6 +144,7 @@ export const teamPhotoSchema = z.object({
 export const voteLineupSchema = z.object({
   goalkeeperId: z.string().min(1, 'Escolha o goleiro'),
   lineIds: z.array(z.string().min(1)).min(1).max(10),
+  defenseIds: z.array(z.string().min(1)).max(10).optional(),
 });
 
 export const skillRatingSchema = z.object({
