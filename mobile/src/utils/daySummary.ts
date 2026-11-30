@@ -19,6 +19,13 @@ export interface DaySummary {
   totalGoals: number;
   matchesCount: number;
   inviteCode: string;
+  /** Selecao da semana (so com a votacao encerrada) */
+  lineup: {
+    formation: number[];
+    goalkeeper: (SummaryPerson & { votes: number }) | null;
+    /** linha na ordem do campo (defesa -> ataque); null = vazio */
+    line: ((SummaryPerson & { votes: number }) | null)[];
+  } | null;
 }
 
 const WEEKDAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -39,9 +46,24 @@ function top(list: { name: string; photoUrl: string | null; n: number }[]): Summ
   return { name, photoUrl: tied.length > 1 ? null : best[0].photoUrl, value: best[0].n };
 }
 
+function buildLineup(pelada: { votingStatus?: string; lineup?: Pelada['lineup'] }): DaySummary['lineup'] {
+  const lu = pelada.lineup;
+  const team = lu?.teamOfTheDay;
+  if (pelada.votingStatus !== 'CLOSED' || !lu || !team || (!team.goalkeeper && team.line.length === 0)) return null;
+  const pick = (p: { name: string; photoUrl: string | null; votes: number } | null | undefined) =>
+    p ? { name: p.name, photoUrl: p.photoUrl, value: p.votes, votes: p.votes } : null;
+  const bySlot = team.lineBySlot || [...team.line].reverse();
+  return {
+    formation: lu.formation,
+    goalkeeper: pick(team.goalkeeper),
+    line: Array.from({ length: lu.size }, (_, i) => pick(bySlot[i])),
+  };
+}
+
 export function buildDaySummary(pelada: Pick<Pelada, 'title' | 'dateTime' | 'players' | 'matches' | 'mvpRanking' | 'inviteCode'> & {
   gameConfig?: PeladaGameConfig;
   votingStatus?: string;
+  lineup?: Pelada['lineup'];
 }): DaySummary {
   const confirmed = (pelada.players || []).filter((p) => p.status === 'CONFIRMED');
   const people = confirmed.map((p) => ({
@@ -93,5 +115,6 @@ export function buildDaySummary(pelada: Pick<Pelada, 'title' | 'dateTime' | 'pla
     totalGoals: matches.reduce((s, m) => s + (m.scoreA || 0) + (m.scoreB || 0), 0),
     matchesCount: matches.length,
     inviteCode: pelada.inviteCode,
+    lineup: buildLineup(pelada),
   };
 }

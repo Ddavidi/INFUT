@@ -649,7 +649,7 @@ export function PostGameScreen({ navigation, route }: Props) {
           </>
         ) : null}
 
-        {canMakeSummaryImage() ? (
+        {canMakeSummaryImage() && !isVotingOpen ? (
           <TouchableOpacity
             style={[styles.pgShareBtn, styles.pgCardBtn]}
             onPress={() => setCardOpen(true)}
@@ -659,6 +659,11 @@ export function PostGameScreen({ navigation, route }: Props) {
             <Ionicons name="image-outline" size={18} color={colors.textInverse} />
             <Text style={[styles.pgSecondaryText, { color: colors.textInverse }]}>Card do dia (imagem)</Text>
           </TouchableOpacity>
+        ) : canMakeSummaryImage() ? (
+          <View style={[styles.pgShareBtn, { opacity: 0.6 }]} accessibilityLabel="Card do dia disponível quando a votação encerrar">
+            <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
+            <Text style={[styles.pgSecondaryText, { color: colors.textMuted }]}>Card do dia libera quando a votação encerrar</Text>
+          </View>
         ) : null}
         <TouchableOpacity
           style={styles.pgShareBtn}

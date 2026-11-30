@@ -118,7 +118,7 @@ const styles = themed(() =>
     close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     preview: {
       width: '100%',
-      aspectRatio: 1080 / 1350,
+      aspectRatio: 1080 / 1920,
       maxHeight: 520,
       alignSelf: 'center',
       borderRadius: borderRadius.md,

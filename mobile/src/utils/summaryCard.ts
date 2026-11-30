@@ -4,7 +4,7 @@ import { colors, fonts } from '../constants/theme';
 import { DaySummary, SummaryPerson } from './daySummary';
 
 const W = 1080;
-const H = 1350;
+const H = 1920;
 
 export function canMakeSummaryImage(): boolean {
   return Platform.OS === 'web' && typeof document !== 'undefined' && typeof document.createElement === 'function';
@@ -79,6 +79,101 @@ function avatar(
   ctx.stroke();
 }
 
+/** Campo com a Selecao da semana (goleiro embaixo, ataque em cima) */
+function drawLineupPitch(
+  ctx: CanvasRenderingContext2D,
+  s: DaySummary,
+  imgs: (HTMLImageElement | null)[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  display: string,
+  body: string
+) {
+  ctx.textAlign = 'left';
+  ctx.fillStyle = colors.textMuted;
+  ctx.font = `700 24px ${body}`;
+  ctx.fillText('SELEÇÃO DA SEMANA', x, y - 14);
+
+  const top = y + 6;
+  ctx.save();
+  roundRect(ctx, x, top, w, h, 28);
+  ctx.clip();
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#3F9B4F' : '#388C47';
+    ctx.fillRect(x, top + (h / 8) * i, w, h / 8 + 1);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 14, top - 4, w - 28, h - 10);
+  ctx.beginPath();
+  ctx.arc(x + w / 2, top - 4, 90, 0, Math.PI);
+  ctx.stroke();
+  ctx.strokeRect(x + w * 0.24, top + h - 14 - h * 0.2, w * 0.52, h * 0.2);
+  ctx.strokeRect(x + w * 0.37, top + h - 14 - h * 0.08, w * 0.26, h * 0.08);
+  ctx.restore();
+
+  if (!s.lineup) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 30px ${body}`;
+    ctx.fillText('Sem votos na seleção', x + w / 2, top + h / 2);
+    return;
+  }
+
+  const lineRows: number[][] = [];
+  let k = 0;
+  for (const count of s.lineup.formation) lineRows.push(Array.from({ length: count }, () => k++));
+  const rows = [...lineRows].reverse(); // ataque em cima
+  const totalRows = rows.length + 1;
+  const r = 52;
+  const rowY = (i: number) => top + (h / totalRows) * (i + 0.5) - 14;
+
+  const drawPlayer = (p: { name: string; votes: number } | null, img: HTMLImageElement | null, cx: number, cy: number, gk: boolean) => {
+    if (!p) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      return;
+    }
+    avatar(ctx, img, p.name, cx, cy, r, gk ? colors.gold : '#FFFFFF', 5, display);
+    // votos
+    ctx.beginPath();
+    ctx.arc(cx + r * 0.78, cy - r * 0.78, 17, 0, Math.PI * 2);
+    ctx.fillStyle = '#111827';
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 20px ${body}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.votes), cx + r * 0.78, cy - r * 0.78 + 1);
+    ctx.textBaseline = 'alphabetic';
+    // nome
+    const parts = p.name.trim().split(/\s+/);
+    const short = parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : p.name;
+    ctx.font = `800 26px ${display}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = 6;
+    ctx.fillText(fit(ctx, short.toUpperCase(), 190), cx, cy + r + 32);
+    ctx.shadowBlur = 0;
+  };
+
+  rows.forEach((row, ri) => {
+    const cy = rowY(ri);
+    row.forEach((slot, ci) => {
+      const cx = x + (w / (row.length + 1)) * (ci + 1);
+      drawPlayer(s.lineup!.line[slot], imgs[1 + slot] || null, cx, cy, false);
+    });
+  });
+  drawPlayer(s.lineup.goalkeeper, imgs[0] || null, x + w / 2, rowY(rows.length), true);
+}
+
 /** Desenha o card e devolve o PNG (data URL e Blob). */
 export async function renderSummaryImage(s: DaySummary): Promise<{ dataUrl: string; blob: Blob | null }> {
   const display = fonts.display;
@@ -143,6 +238,8 @@ export async function renderSummaryImage(s: DaySummary): Promise<{ dataUrl: stri
     loadImage(s.topAssist?.photoUrl),
     loadImage(s.teamOfDay?.photoUrl),
   ]);
+  const lineupPeople = s.lineup ? [s.lineup.goalkeeper, ...s.lineup.line] : [];
+  const lineupImgs = await Promise.all(lineupPeople.map((x) => loadImage(x?.photoUrl)));
 
   // MVP
   const mvpY = 470;
@@ -171,8 +268,11 @@ export async function renderSummaryImage(s: DaySummary): Promise<{ dataUrl: stri
     ctx.fillText(s.totalGoals === 1 ? 'GOL NA NOITE' : 'GOLS NA NOITE', W / 2, mvpY + 76);
   }
 
+  // selecao da semana
+  drawLineupPitch(ctx, s, lineupImgs, pad, 820, W - pad * 2, 590, display, body);
+
   // destaques
-  const cardsY = 820;
+  const cardsY = 1440;
   const gap = 24;
   const cw = (W - pad * 2 - gap * 2) / 3;
   const ch = 190;
@@ -226,12 +326,12 @@ export async function renderSummaryImage(s: DaySummary): Promise<{ dataUrl: stri
   });
 
   // placares
-  const listY = 1060;
+  const listY = 1680;
   ctx.textAlign = 'left';
   ctx.fillStyle = colors.textMuted;
   ctx.font = `700 24px ${body}`;
   ctx.fillText('PLACARES', pad, listY);
-  const maxRows = 4;
+  const maxRows = 3;
   const rows = s.results.slice(-maxRows);
   rows.forEach((r, i) => {
     const y = listY + 30 + i * 46;

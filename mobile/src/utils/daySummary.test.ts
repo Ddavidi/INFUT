@@ -49,3 +49,30 @@ test('sem jogos nao inventa destaque', () => {
   assert.equal(s.mvp, null);
   assert.equal(s.totalGoals, 0);
 });
+
+test('selecao da semana entra no card so com a votacao encerrada', () => {
+  const lineup = {
+    size: 4,
+    formation: [2, 2],
+    votesCount: 3,
+    myVote: null,
+    teamOfTheDay: {
+      voters: 3,
+      goalkeeper: { id: 'g', name: 'Goleiro Paredao', photoUrl: null, votes: 3, goals: 0, assists: 0, wins: 0 },
+      line: [
+        { id: 'a', name: 'Ana Souza', photoUrl: null, votes: 3, goals: 0, assists: 0, wins: 0 },
+        { id: 'b', name: 'Bruno Lima', photoUrl: null, votes: 2, goals: 0, assists: 0, wins: 0 },
+      ],
+      lineBySlot: [
+        { id: 'b', name: 'Bruno Lima', photoUrl: null, votes: 2, goals: 0, assists: 0, wins: 0 },
+        { id: 'a', name: 'Ana Souza', photoUrl: null, votes: 3, goals: 0, assists: 0, wins: 0 },
+      ],
+    },
+  };
+  const open = buildDaySummary({ ...base, votingStatus: 'OPEN', lineup } as any);
+  assert.equal(open.lineup, null);
+  const closed = buildDaySummary({ ...base, votingStatus: 'CLOSED', lineup } as any);
+  assert.equal(closed.lineup?.goalkeeper?.name, 'Goleiro Paredao');
+  assert.deepEqual(closed.lineup?.formation, [2, 2]);
+  assert.deepEqual(closed.lineup?.line.map((p) => p?.name ?? null), ['Bruno Lima', 'Ana Souza', null, null]);
+});
