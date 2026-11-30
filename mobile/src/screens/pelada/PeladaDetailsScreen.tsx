@@ -634,7 +634,6 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         {[
           { n: confirmedLine.length, label: 'na linha', color: colors.success },
           { n: confirmedGoalkeepers.length, label: confirmedGoalkeepers.length === 1 ? 'goleiro' : 'goleiros', color: colors.gold },
-          { n: waitlist.length, label: 'na espera', color: colors.warning },
           { n: noAnswer.length, label: 'sem resposta', color: colors.textMuted },
         ].map((st) => (
           <View key={st.label} style={styles.whoStat}>
