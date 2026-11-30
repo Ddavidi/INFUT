@@ -375,6 +375,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     .filter((p) => p.status === 'WAITLIST')
     .sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime());
   const declined = pelada.players.filter((p) => p.status === 'DECLINED');
+  const noAnswer = pelada.players.filter((p) => p.status === 'INVITED');
   const allConfirmed = pelada.players.filter((p) => p.status === 'CONFIRMED');
 
   const paymentProgressPct =
@@ -622,39 +623,67 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   );
 
   const whoIsGoingContent = (
-    <TouchableOpacity
-      style={styles.whoRow}
-      onPress={() => setActiveTab('list')}
-      accessibilityRole="button"
-      accessibilityLabel="Ver lista completa de presença"
-    >
-      <View style={styles.whoAvatars}>
-        {allConfirmed.slice(0, 4).map((p, i) => (
-          <Avatar
-            key={p.id}
-            name={p.displayName || '?'}
-            photoUrl={p.user?.photoUrl}
-            size={32}
-            borderColor={colors.surface}
-            borderWidth={2}
-            style={i > 0 ? { marginLeft: -8 } : undefined}
-          />
+    <View style={styles.sectionCard}>
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitleNoMargin}>Quem vai</Text>
+        <TouchableOpacity onPress={() => setActiveTab('list')} accessibilityRole="button" accessibilityLabel="Ver lista completa">
+          <Text style={styles.whoLink}>Ver lista ›</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={styles.whoStats}>
+        {[
+          { n: confirmedLine.length, label: 'na linha', color: colors.success },
+          { n: confirmedGoalkeepers.length, label: confirmedGoalkeepers.length === 1 ? 'goleiro' : 'goleiros', color: colors.gold },
+          { n: waitlist.length, label: 'na espera', color: colors.warning },
+          { n: noAnswer.length, label: 'sem resposta', color: colors.textMuted },
+        ].map((st) => (
+          <View key={st.label} style={styles.whoStat}>
+            <Text style={[styles.whoStatN, { color: st.color }]}>{st.n}</Text>
+            <Text style={styles.whoStatLabel}>{st.label}</Text>
+          </View>
         ))}
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.whoTitle}>
-          {confirmedLine.length} na linha · {confirmedGoalkeepers.length}{' '}
-          {confirmedGoalkeepers.length === 1 ? 'goleiro' : 'goleiros'}
-        </Text>
+      {pelada.maxPlayers ? (
+        <View style={styles.whoMeter}>
+          <View
+            style={[
+              styles.whoMeterFill,
+              { width: `${Math.min(100, Math.round((confirmedLine.length / pelada.maxPlayers) * 100))}%` },
+            ]}
+          />
+        </View>
+      ) : null}
+      {allConfirmed.length > 0 ? (
+        <View style={styles.whoFaces}>
+          {allConfirmed.slice(0, 12).map((p) => (
+            <View key={p.id} style={styles.whoFace}>
+              <Avatar
+                name={p.displayName || '?'}
+                photoUrl={p.user?.photoUrl}
+                size={40}
+                borderColor={p.isGoalkeeper ? colors.gold : colors.borderStrong}
+                borderWidth={p.isGoalkeeper ? 2 : 1}
+              />
+              <Text style={styles.whoFaceName} numberOfLines={1}>
+                {(p.displayName || '').split(' ')[0]}
+              </Text>
+            </View>
+          ))}
+          {allConfirmed.length > 12 ? (
+            <TouchableOpacity style={styles.whoMore} onPress={() => setActiveTab('list')} accessibilityRole="button">
+              <Text style={styles.whoMoreText}>+{allConfirmed.length - 12}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      ) : (
+        <Text style={styles.whoSub}>Ninguém confirmou ainda.</Text>
+      )}
+      {pelada.maxPlayers ? (
         <Text style={styles.whoSub}>
-          {waitlist.length > 0 ? `${waitlist.length} na espera` : 'ninguém na espera'}
-          {pelada.maxPlayers
-            ? ` · ${Math.max(0, pelada.maxPlayers - confirmedLine.length)} vagas`
-            : ''}
+          {Math.max(0, pelada.maxPlayers - confirmedLine.length)} vagas na linha de {pelada.maxPlayers}
         </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-    </TouchableOpacity>
+      ) : null}
+    </View>
   );
 
   const myPrice =
@@ -795,54 +824,6 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
             Cancelamento sem falta até {pelada.cancelDeadlineHours}h antes do jogo
           </Text>
 
-          {(() => {
-            const linePositions = getPositionsForSport(pelada.sport).filter(
-              (pos) => !pos.toLowerCase().includes('goleir')
-            );
-            if (linePositions.length === 0) return null;
-            return (
-              <View style={styles.positionPickerBlock}>
-                <Text style={styles.positionPickerLabel}>Posição nesta pelada (opcional):</Text>
-                <View style={styles.positionWrapGrid}>
-                  {linePositions.map((pos) => {
-                    const selected = rsvpPosition === pos;
-                    return (
-                      <TouchableOpacity
-                        key={pos}
-                        style={[styles.positionChip, selected && styles.positionChipSelected]}
-                        disabled={actionLoading}
-                        onPress={() => {
-                          const nextPos = selected ? '' : pos;
-                          setRsvpPosition(nextPos);
-                          if (pelada.myStatus === 'CONFIRMED' && !pelada.myPlayer?.isGoalkeeper) {
-                            runAction(() =>
-                              rsvpPelada(pelada.id, {
-                                status: 'CONFIRMED',
-                                isGoalkeeper: false,
-                                position: nextPos || undefined,
-                              })
-                            );
-                          }
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Selecionar posição ${pos}`}
-                        accessibilityState={{ selected }}
-                      >
-                        <Text
-                          style={[
-                            styles.positionChipText,
-                            selected && styles.positionChipTextSelected,
-                          ]}
-                        >
-                          {pos}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-            );
-          })()}
 
           <View style={styles.segment} accessibilityRole="radiogroup" accessibilityLabel="Como você vai">
             {(
@@ -1017,6 +998,28 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
               {waitlist.map((player, index) => renderPlayerRow(player, index))}
             </View>
           )}
+        </View>
+      )}
+
+      {/* Nao responderam */}
+      {noAnswer.length > 0 && (
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitleNoMargin, { color: colors.textSecondary }]}>Não responderam</Text>
+            <View style={styles.countTag}>
+              <Text style={styles.countTagText}>{noAnswer.length}</Text>
+            </View>
+          </View>
+          <View style={styles.noAnswerWrap}>
+            {noAnswer.map((p) => (
+              <View key={p.id} style={styles.noAnswerChip}>
+                <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={22} />
+                <Text style={styles.noAnswerText} numberOfLines={1}>
+                  {p.displayName}
+                </Text>
+              </View>
+            ))}
+          </View>
         </View>
       )}
 
@@ -1243,11 +1246,14 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           {effectiveTab === 'game' &&
             (isDesktop ? (
               <View style={styles.desktopColumns}>
-                <View style={styles.desktopLeftCol}>{headerCardContent}</View>
+                <View style={styles.desktopLeftCol}>
+                  {headerCardContent}
+                  {whoIsGoingContent}
+                </View>
                 <View style={styles.desktopRightCol}>
                   {rsvpCardContent}
                   {pixCardContent}
-                  {whoIsGoingContent}
+                  {pastEditions.length > 0 ? pastEditionsContent : null}
                 </View>
               </View>
             ) : (
@@ -1258,7 +1264,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                 {whoIsGoingContent}
               </>
             ))}
-          {effectiveTab === 'game' && pastEditions.length > 0 ? pastEditionsContent : null}
+          {effectiveTab === 'game' && !isDesktop && pastEditions.length > 0 ? pastEditionsContent : null}
 
           {effectiveTab === 'list' && rostersContent}
 
@@ -2460,6 +2466,41 @@ const styles = themed(() => StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm + 2,
   },
+  whoLink: { color: colors.primary, fontWeight: '700', fontSize: fonts.sizes.sm },
+  whoStats: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  whoStat: { flex: 1, backgroundColor: colors.surface, borderRadius: borderRadius.md, paddingVertical: 8, alignItems: 'center' },
+  whoStatN: { fontFamily: fonts.display, fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  whoStatLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
+  whoMeter: { height: 6, borderRadius: 3, backgroundColor: colors.surfaceLight, overflow: 'hidden', marginTop: spacing.sm },
+  whoMeterFill: { height: '100%', backgroundColor: colors.success, borderRadius: 3 },
+  whoFaces: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: spacing.md },
+  whoFace: { width: 52, alignItems: 'center', gap: 3 },
+  whoFaceName: { color: colors.textSecondary, fontSize: 11, maxWidth: 52 },
+  whoMore: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whoMoreText: { color: colors.textSecondary, fontWeight: '800', fontSize: 12 },
+  noAnswerWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: spacing.sm },
+  noAnswerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 3,
+    paddingRight: 10,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    maxWidth: 180,
+  },
+  noAnswerText: { color: colors.textSecondary, fontSize: 12, fontWeight: '600' },
   voteBanner: {
     flexDirection: 'row',
     alignItems: 'center',

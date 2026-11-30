@@ -163,6 +163,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
     .filter((p) => p.status === 'WAITLIST')
     .sort((a, b) => new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime());
   const declined = pelada.players.filter((p) => p.status === 'DECLINED');
+  const noAnswer = pelada.players.filter((p) => p.status === 'INVITED');
 
   function renderMemberCard(player: PeladaPlayer, index: number) {
     const isMensalista = player.memberType === 'MENSALISTA';
@@ -387,6 +388,19 @@ export function ManageMembersScreen({ navigation, route }: Props) {
             </View>
           </View>
           {waitlist.map((p, i) => renderMemberCard(p, i))}
+        </View>
+      )}
+
+      {/* Nao responderam */}
+      {noAnswer.length > 0 && (
+        <View style={styles.sectionCard}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.sectionTitleNoMargin, { color: colors.textSecondary }]}>Não responderam</Text>
+            <View style={styles.countTag}>
+              <Text style={styles.countTagText}>{noAnswer.length}</Text>
+            </View>
+          </View>
+          {noAnswer.map((p, i) => renderMemberCard(p, i))}
         </View>
       )}
 

@@ -61,7 +61,8 @@ export interface AuthResponse {
 }
 
 export type PlayerRole = 'ORGANIZER' | 'CO_ORGANIZER' | 'PLAYER';
-export type PlayerStatus = 'CONFIRMED' | 'WAITLIST' | 'DECLINED';
+/** INVITED = ainda nao respondeu (edicao nova da pelada) */
+export type PlayerStatus = 'CONFIRMED' | 'WAITLIST' | 'DECLINED' | 'INVITED';
 export type PaymentStatus = 'PENDING' | 'WAITING_CONFIRMATION' | 'PAID' | 'EXEMPT';
 export type MemberType = 'MENSALISTA' | 'DIARISTA';
 export type AttendanceStatus = 'PENDING' | 'PRESENT' | 'INJURED' | 'NO_SHOW';

@@ -1115,7 +1115,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
 
   // disseram que nao iam: aparecem desmarcados no fim da chamada (se vierem, o organizador marca)
   const declinedForCall = pelada.players.filter((p) => {
-    if (p.status !== 'DECLINED') return false;
+    if (p.status !== 'DECLINED' && p.status !== 'INVITED') return false;
     const q = modalSearch.trim().toLowerCase();
     return !q || p.displayName.toLowerCase().includes(q);
   });
@@ -1344,7 +1344,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                 })}
                 {declinedForCall.length > 0 ? (
                   <View style={{ marginTop: spacing.md, gap: 6 }}>
-                    <Text style={styles.statsLabel}>Disseram que não iam ({declinedForCall.length})</Text>
+                    <Text style={styles.statsLabel}>Não confirmaram ({declinedForCall.length})</Text>
                     {declinedForCall.map((player) => (
                       <View key={player.id} style={[styles.callRow, { opacity: 0.75 }]}>
                         <Avatar name={player.displayName} photoUrl={player.user?.photoUrl} size={32} />
@@ -1352,7 +1352,9 @@ export function LivePeladaScreen({ navigation, route }: Props) {
                           <Text style={styles.playerName} numberOfLines={1}>
                             {player.displayName}
                           </Text>
-                          <Text style={styles.statsLabel}>Marcou que não ia</Text>
+                          <Text style={styles.statsLabel}>
+                            {player.status === 'INVITED' ? 'Não respondeu' : 'Marcou que não ia'}
+                          </Text>
                         </View>
                         <TouchableOpacity
                           style={styles.segBtn}

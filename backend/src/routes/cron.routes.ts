@@ -64,7 +64,10 @@ router.get('/daily', async (req: Request, res: Response, next: NextFunction) => 
       if (spots === null || spots === 0) continue;
 
       const seriesId = p.seriesId || p.id;
-      const answered = new Set(p.players.map((pl) => pl.userId).filter(Boolean) as string[]);
+      // quem ainda esta como "nao respondeu" tambem recebe o aviso de vaga
+      const answered = new Set(
+        p.players.filter((pl: any) => pl.status !== 'INVITED').map((pl) => pl.userId).filter(Boolean) as string[]
+      );
       const past = await prisma.peladaPlayer.findMany({
         where: { pelada: { OR: [{ id: seriesId }, { seriesId }] }, userId: { not: null } },
         select: { userId: true },

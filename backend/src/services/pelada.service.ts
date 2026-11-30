@@ -753,7 +753,8 @@ export class PeladaService {
       confirmedGoalkeepersCount,
       waitlistCount,
       myRole,
-      myStatus: myPlayer?.status || null,
+      // "nao respondeu" (INVITED) aparece para a pessoa como ainda sem resposta
+      myStatus: myPlayer && myPlayer.status !== 'INVITED' ? myPlayer.status : null,
       myPlayer,
       financialSummary,
       mvpRanking,
@@ -1569,6 +1570,8 @@ export class PeladaService {
           position,
           paymentStatus,
           attendanceStatus: existing.attendanceStatus === 'NO_SHOW' ? 'PENDING' : existing.attendanceStatus,
+          // quem acabou de responder entra pela ordem de chegada
+          ...(existing.status !== 'CONFIRMED' && existing.status !== 'WAITLIST' ? { joinedAt: new Date() } : {}),
         },
       });
     } else {
@@ -3456,15 +3459,10 @@ export class PeladaService {
         return new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
       });
 
-    let fieldConfirmedCount = 0;
+    // edicao nova: todo mundo comeca como "nao respondeu"; cada um confirma ou avisa que nao vai
     const newPlayersData = registeredMembers.map((p) => {
       const isGk = Boolean(p.isGoalkeeper);
-      let nextStatus: 'CONFIRMED' | 'WAITLIST' = 'CONFIRMED';
-      if (!isGk && pelada.maxPlayers && fieldConfirmedCount >= pelada.maxPlayers) {
-        nextStatus = 'WAITLIST';
-      } else if (!isGk) {
-        fieldConfirmedCount += 1;
-      }
+      const nextStatus = 'INVITED';
 
       const unitPrice = getPlayerUnitPrice(pelada, { isGoalkeeper: isGk, memberType: p.memberType });
       const paymentStatus =
@@ -3495,7 +3493,7 @@ export class PeladaService {
       newPlayersData.unshift({
         userId: pelada.organizerId,
         role: 'ORGANIZER',
-        status: 'CONFIRMED',
+        status: 'INVITED',
         isGoalkeeper: false,
         position: null,
         paymentStatus: isFree ? 'EXEMPT' : 'PAID',

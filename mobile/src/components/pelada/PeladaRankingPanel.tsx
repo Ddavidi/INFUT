@@ -219,12 +219,14 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
         ) : (
           <View style={styles.list}>
             <View style={styles.legend}>
+              <View style={styles.legendPos} />
+              <View style={styles.legendAvatar} />
               <Text style={[styles.legendText, { flex: 1 }]}>Jogador</Text>
               <Text style={styles.legendColNarrow}>SG</Text>
               <Text style={styles.legendColNarrow}>GS</Text>
               <Text style={styles.legendColWide}>+/-</Text>
               <Text style={styles.legendColNarrow}>INV</Text>
-              <Text style={styles.legendColNarrow}>P</Text>
+              <Text style={styles.legendColNarrow}>J</Text>
             </View>
             {defenseList.map((e, i) => {
               const isMe = Boolean(currentUserId && e.userId === currentUserId);
@@ -272,7 +274,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <View style={styles.footRow}>
               <Ionicons name="shield" size={11} color={colors.textMuted} />
               <Text style={styles.footText}>
-                SG sem sofrer gol · GS gols sofridos · +/- saldo com ele em campo · INV maior sequência sem perder · P partidas
+                SG sem sofrer gol · GS gols sofridos · +/- saldo com ele em campo · INV maior sequência sem perder · J partidas jogadas
               </Text>
             </View>
           </View>
@@ -280,12 +282,15 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
       ) : (
         <View style={styles.list}>
           <View style={styles.legend}>
+            <View style={styles.legendPos} />
+            <View style={styles.legendAvatar} />
             <Text style={[styles.legendText, { flex: 1 }]}>Jogador</Text>
-            <Text style={styles.legendCol}>G</Text>
-            <Text style={styles.legendCol}>A</Text>
-            <Text style={styles.legendCol}>GC</Text>
-            <Text style={styles.legendCol}>V</Text>
-            {showGames ? <Text style={styles.legendCol}>J</Text> : null}
+            <Text style={styles.legendColNarrow}>G</Text>
+            <Text style={styles.legendColNarrow}>A</Text>
+            <Text style={styles.legendColNarrow}>GC</Text>
+            <Text style={styles.legendColNarrow}>V</Text>
+            <Text style={styles.legendColNarrow}>J</Text>
+            {showGames ? <Text style={styles.legendColNarrow}>PL</Text> : null}
           </View>
           {list.map((e, i) => {
             const isMe = Boolean(currentUserId && e.userId === currentUserId);
@@ -313,11 +318,12 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                     </View>
                   ) : null}
                 </View>
-                <Text style={[styles.statCol, styles.statStrong]}>{e.goals}</Text>
-                <Text style={styles.statCol}>{e.assists}</Text>
-                <Text style={[styles.statCol, e.ownGoals > 0 && { color: colors.error }]}>{e.ownGoals}</Text>
-                <Text style={styles.statCol}>{e.wins}</Text>
-                {showGames ? <Text style={styles.statCol}>{e.games}</Text> : null}
+                <Text style={[styles.statColNarrow, styles.statStrong]}>{e.goals}</Text>
+                <Text style={styles.statColNarrow}>{e.assists}</Text>
+                <Text style={[styles.statColNarrow, e.ownGoals > 0 && { color: colors.error }]}>{e.ownGoals}</Text>
+                <Text style={styles.statColNarrow}>{e.wins}</Text>
+                <Text style={styles.statColNarrow}>{e.matches || 0}</Text>
+                {showGames ? <Text style={styles.statColNarrow}>{e.games}</Text> : null}
               </View>
             );
           })}
@@ -325,7 +331,9 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <Ionicons name="football" size={11} color={colors.textMuted} />
             <Text style={styles.footText}>G gols</Text>
             <MaterialCommunityIcons name="shoe-cleat" size={11} color={colors.textMuted} />
-            <Text style={styles.footText}>A assistências · GC gols contra · V vitórias{showGames ? ' · J jogos' : ''}</Text>
+            <Text style={styles.footText}>
+              A assistências · GC gols contra · V vitórias · J partidas jogadas{showGames ? ' · PL peladas que foi' : ''}
+            </Text>
           </View>
         </View>
       )}
@@ -354,7 +362,9 @@ const styles = themed(() =>
     segmentTextActive: { color: colors.textPrimary, fontWeight: '700' },
     empty: { color: colors.textSecondary, fontSize: fonts.sizes.sm, paddingVertical: spacing.md, textAlign: 'center' },
     list: { gap: 4, marginTop: spacing.xs },
-    legend: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, paddingLeft: 58 },
+    legend: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm, gap: spacing.sm },
+    legendPos: { width: 18 },
+    legendAvatar: { width: 32 },
     legendText: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
     legendCol: { width: 28, textAlign: 'center', color: colors.textMuted, fontSize: 11, fontWeight: '700' },
     row: {
