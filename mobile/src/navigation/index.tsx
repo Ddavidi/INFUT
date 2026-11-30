@@ -17,7 +17,7 @@ import { colors, themeState } from '../constants/theme';
 
 export type AppStackParamList = {
   MainTabs: undefined;
-  PeladaDetails: { peladaId: string };
+  PeladaDetails: { peladaId: string; quickRsvp?: boolean };
   ManageMembers: { peladaId: string };
   LivePelada: { peladaId: string; openConfigOnStart?: boolean };
   PostGame: { peladaId: string };

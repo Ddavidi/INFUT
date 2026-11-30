@@ -11,12 +11,15 @@ export interface AutomationConfig {
   closeVotingHours: number;
   /** Lembra quem nao pagou no dia seguinte e 3 dias depois do jogo (desligado ate o organizador ligar) */
   paymentReminder: boolean;
+  /** Lembra quem ainda nao respondeu (2 dias antes e no dia do jogo) */
+  rsvpReminder: boolean;
 }
 
 export const DEFAULT_AUTOMATION: AutomationConfig = {
   nextListDaysBefore: 0,
   closeVotingHours: 0,
   paymentReminder: false,
+  rsvpReminder: true,
 };
 
 export const CLOSE_VOTING_OPTIONS = [0, 6, 12, 24, 48];
@@ -29,6 +32,7 @@ export function normalizeAutomation(raw: any): AutomationConfig {
     nextListDaysBefore: Number.isInteger(days) && days >= 0 && days <= 6 ? days : DEFAULT_AUTOMATION.nextListDaysBefore,
     closeVotingHours: CLOSE_VOTING_OPTIONS.includes(hours) ? hours : DEFAULT_AUTOMATION.closeVotingHours,
     paymentReminder: typeof r.paymentReminder === 'boolean' ? r.paymentReminder : DEFAULT_AUTOMATION.paymentReminder,
+    rsvpReminder: typeof r.rsvpReminder === 'boolean' ? r.rsvpReminder : DEFAULT_AUTOMATION.rsvpReminder,
   };
 }
 
@@ -47,6 +51,13 @@ export const PAYMENT_REMINDER_DAYS = [1, 3];
 
 export function isPaymentReminderDay(gameDate: Date, now: Date): boolean {
   return PAYMENT_REMINDER_DAYS.includes(calendarDaysBetween(gameDate, now));
+}
+
+/** Lembrete de resposta: 2 dias antes e no dia do jogo. */
+export const RSVP_REMINDER_DAYS_BEFORE = [2, 0];
+
+export function isRsvpReminderDay(gameDate: Date, now: Date): boolean {
+  return RSVP_REMINDER_DAYS_BEFORE.includes(calendarDaysBetween(now, gameDate));
 }
 
 /** A lista da proxima edicao ja deve abrir? (faltam `daysBefore` dias ou menos para o jogo) */
@@ -85,6 +96,7 @@ export const NOTIFICATION_CATEGORY: Record<string, NotificationCategory | null> 
   MVP_REVEALED: 'VOTING',
   PAYMENT_CONFIRMED: 'PAYMENT',
   PAYMENT_PENDING: 'PAYMENT',
+  RSVP_PENDING: 'LIST',
   PAYMENT_REPORTED: 'ORGANIZER',
   TEST: null,
 };

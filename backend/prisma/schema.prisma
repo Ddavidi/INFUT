@@ -145,3 +145,18 @@ model SkillRating {
   @@unique([seriesId, playerKey])
   @@map("skill_ratings")
 }
+
+// Despesas da pelada (quadra, bola, coletes...) para o saldo do caixa
+model Expense {
+  id          String   @id @default(uuid())
+  seriesId    String   @map("series_id")
+  peladaId    String?  @map("pelada_id")
+  description String
+  amount      Float
+  spentAt     DateTime @map("spent_at")
+  createdBy   String   @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([seriesId, spentAt])
+  @@map("expenses")
+}

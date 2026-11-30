@@ -104,6 +104,72 @@ export class AuthService {
     return { alreadyVerified: false, waitMs: 0 };
   }
 
+  /** Esqueci a senha: manda um codigo para o e-mail (nao revela se a conta existe). */
+  async forgotPassword(email: string) {
+    if (!isMailConfigured()) {
+      throw httpError('A recuperação por e-mail ainda não está ativada. Fale com o organizador.', 503);
+    }
+    const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
+      || (await prisma.user.findUnique({ where: { email: email.trim() } }));
+    if (!user) return { ok: true };
+    const waitMs = canResend(user.emailCodeSentAt);
+    if (waitMs > 0) throw httpError(`Aguarde ${Math.ceil(waitMs / 1000)}s para pedir outro código.`, 429, { waitMs });
+    const code = generateCode();
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailCodeHash: hashCode(user.id, code),
+        emailCodeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
+        emailCodeAttempts: 0,
+        emailCodeSentAt: new Date(),
+      },
+    });
+    const first = (user.name || '').split(' ')[0] || 'Olá';
+    await sendMail({
+      to: user.email,
+      subject: `Código para trocar a senha do INFUT: ${code}`,
+      text: `${first}, seu código para criar uma senha nova no INFUT é ${code}. Ele vale por 30 minutos. Se não foi você que pediu, ignore este e-mail.`,
+      html: verificationEmail(user.name, code).html.replace('confirme seu e-mail com este código', 'use este código para criar uma senha nova'),
+    });
+    return { ok: true };
+  }
+
+  /** Troca a senha com o codigo do e-mail e ja entra na conta. */
+  async resetPassword(email: string, code: string, newPassword: string) {
+    const user = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
+      || (await prisma.user.findUnique({ where: { email: email.trim() } }));
+    if (!user) throw httpError('Código incorreto ou vencido.', 400);
+    const result = checkCode(
+      { userId: user.id, codeHash: user.emailCodeHash, expiresAt: user.emailCodeExpiresAt, attempts: user.emailCodeAttempts },
+      code
+    );
+    if (result !== 'OK') {
+      if (result === 'WRONG') {
+        await prisma.user.update({ where: { id: user.id }, data: { emailCodeAttempts: { increment: 1 } } });
+      }
+      const messages: Record<string, string> = {
+        WRONG: 'Código incorreto. Confira o e-mail e tente de novo.',
+        EXPIRED: 'Esse código venceu. Peça um novo.',
+        TOO_MANY: 'Muitas tentativas. Peça um novo código.',
+        NO_CODE: 'Peça um código para trocar a senha.',
+      };
+      throw httpError(messages[result], 400);
+    }
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await hashPassword(newPassword),
+        emailCodeHash: null,
+        emailCodeExpiresAt: null,
+        emailCodeAttempts: 0,
+        // trocar a senha pelo e-mail tambem confirma o e-mail
+        emailVerifyRequired: false,
+      },
+    });
+    const token = generateToken({ userId: updated.id, email: updated.email });
+    return { token, user: { ...this.publicUser(updated), emailVerified: true } };
+  }
+
   /** Confere o codigo; certo devolve um token novo, ja com o e-mail confirmado. */
   async verifyEmail(userId: string, code: string) {
     const user = await prisma.user.findUnique({ where: { id: userId } });

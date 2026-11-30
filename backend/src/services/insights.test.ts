@@ -145,3 +145,11 @@ test('sorteio equilibrado deixa times com nivel e tamanho parecidos', () => {
   const three = balanceBySkill(skills.slice(0, 8), (s) => s, 3, 5, rng);
   assert.deepEqual(three.teams.map((t) => t.length).sort(), [2, 3, 3]);
 });
+
+test('nivel: defesa (sem sofrer gol e saldo) sobe a nota de quem joga atras', () => {
+  const zagueiro = skillFromHistory({ games: 6, goals: 0, assists: 1, wins: 12, mvps: 0, matches: 30, cleanSheets: 14, plusMinus: 20 });
+  const igualSemDefesa = skillFromHistory({ games: 6, goals: 0, assists: 1, wins: 12, mvps: 0 });
+  assert.ok(zagueiro > igualSemDefesa + 0.4, `${zagueiro} vs ${igualSemDefesa}`);
+  const vazado = skillFromHistory({ games: 6, goals: 0, assists: 1, wins: 12, mvps: 0, matches: 30, cleanSheets: 0, plusMinus: -40 });
+  assert.ok(vazado < igualSemDefesa, `${vazado} vs ${igualSemDefesa}`);
+});

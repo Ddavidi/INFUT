@@ -5,6 +5,7 @@ import { notificationService } from './notification.service';
 import {
   AutomationConfig,
   isPaymentReminderDay,
+  isRsvpReminderDay,
   normalizeAutomation,
   shouldOpenNextList,
   votingDeadline,
@@ -95,6 +96,8 @@ export interface LiveMatchState {
   teamBName: string;
   events: LiveGoalEvent[];
   timer: LiveMatchTimer;
+  /** quem passou por cada time durante a partida (substituicoes contam a partida) */
+  seen?: Record<string, string[]>;
 }
 
 export interface DrawnTeamPlayer {
@@ -546,7 +549,21 @@ export class PeladaService {
         startedAt: typeof timer.startedAt === 'number' ? timer.startedAt : null,
         accumulatedMs: typeof timer.accumulatedMs === 'number' ? timer.accumulatedMs : 0,
       },
+      ...(raw.seen && typeof raw.seen === 'object' ? { seen: raw.seen } : {}),
     };
+  }
+
+  /** Anota quem esta em cada time da partida em andamento (antes e depois de trocas). */
+  private markSeen(envelope: StoredTeamsEnvelope) {
+    const live = this.resolveLiveMatch(envelope);
+    if (!live) return;
+    const seen: Record<string, string[]> = { ...(live.seen || {}) };
+    for (const name of [live.teamAName, live.teamBName]) {
+      const team = envelope.teams.find((t) => t.name === name);
+      if (!team) continue;
+      seen[name] = Array.from(new Set([...(seen[name] || []), ...team.players.map((p) => p.id)]));
+    }
+    envelope.liveMatch = { ...live, seen };
   }
 
   /**
@@ -829,6 +846,26 @@ export class PeladaService {
         if (mvpId && mvpId === p.id) h.mvps += 1;
         map.set(key, h);
       }
+      // partidas com escalacao: jogos sem sofrer gol e saldo
+      const keyById = new Map<string, string>((e.players || []).map((p: any) => [p.id, this.playerKey(p)]));
+      const matches = this.safeJsonParse<MatchRecord[]>(e.matchesJson, []).filter(
+        (m) => m.teamAPlayerIds && m.teamBPlayerIds
+      );
+      const defense = defenseStatsFromMatches(
+        matches.map((m) => ({
+          scoreA: m.scoreA,
+          scoreB: m.scoreB,
+          teamAPlayerIds: (m.teamAPlayerIds || []).map((id) => keyById.get(id)).filter(Boolean) as string[],
+          teamBPlayerIds: (m.teamBPlayerIds || []).map((id) => keyById.get(id)).filter(Boolean) as string[],
+        }))
+      );
+      for (const [key, d] of defense) {
+        const h = map.get(key);
+        if (!h) continue;
+        h.matches = (h.matches || 0) + d.matches;
+        h.cleanSheets = (h.cleanSheets || 0) + d.cleanSheets;
+        h.plusMinus = (h.plusMinus || 0) + d.plusMinus;
+      }
     }
     return map;
   }
@@ -860,6 +897,7 @@ export class PeladaService {
           ownGoals: 0,
           wins: 0,
           mvps: 0,
+          teamOfWeek: 0,
         } as StatLine);
       map.set(key, line);
       return line;
@@ -880,6 +918,35 @@ export class PeladaService {
         line.ownGoals += p.ownGoals || 0;
         line.wins += p.wins || 0;
         if (mvpWinnerId && mvpWinnerId === p.id) line.mvps += 1;
+      }
+      // Selecao da semana desta edicao (votacao encerrada)
+      if (edition.status === 'FINISHED' && edition.teamsJson !== undefined) {
+        const env = this.parseTeamsEnvelope(edition);
+        if (env.votingStatus === 'CLOSED') {
+          const poolPlayers = votingPool(edition.players || []);
+          const votesL = (edition.players || []).map((x: any) => parseLineupVote(x.lineupVote)).filter(Boolean) as any[];
+          if (votesL.length > 0) {
+            const team = buildTeamOfTheDay(
+              votesL,
+              poolPlayers.map((x: any) => ({
+                id: x.id,
+                name: x.user?.name || x.guestName || 'Jogador',
+                photoUrl: x.user?.photoUrl || null,
+                goals: x.goals || 0,
+                assists: x.assists || 0,
+                wins: x.wins || 0,
+                ownGoals: x.ownGoals || 0,
+                mvpVotes: 0,
+              })),
+              lineupSizeFor(env.config.playersPerTeam || edition.playersPerTeam)
+            );
+            for (const pick of [team.goalkeeper, ...team.line]) {
+              if (!pick) continue;
+              const target = (edition.players || []).find((x: any) => x.id === pick.id);
+              if (target) ensure(target).teamOfWeek! += 1;
+            }
+          }
+        }
       }
       // partidas com escalacao -> estatisticas de defesa (ids trocados pela chave do jogador)
       const matches = this.safeJsonParse<MatchRecord[]>(edition.matchesJson, []);
@@ -976,11 +1043,27 @@ export class PeladaService {
         })),
       }));
     const cash = buildMonthlyCash(editions);
+    const expenses = await prisma.expense.findMany({
+      where: { seriesId, spentAt: { gte: month.start, lt: month.end } },
+      orderBy: { spentAt: 'asc' },
+    });
+    const expensesTotal = Math.round(expenses.reduce((sum, e) => sum + e.amount, 0) * 100) / 100;
     return {
       month: month.key,
       label: month.label,
       months,
       ...cash,
+      totals: {
+        ...cash.totals,
+        expenses: expensesTotal,
+        balance: Math.round((cash.totals.received - expensesTotal) * 100) / 100,
+      },
+      expenses: expenses.map((e) => ({
+        id: e.id,
+        description: e.description,
+        amount: e.amount,
+        spentAt: e.spentAt.toISOString(),
+      })),
       editions: cash.editions.map((e) => ({ ...e, dateTime: e.dateTime.toISOString() })),
       debtors: cash.debtors.map((d) => ({
         ...d,
@@ -1007,6 +1090,8 @@ export class PeladaService {
           status: true,
           dateTime: true,
           matchesJson: true,
+          teamsJson: true,
+          playersPerTeam: true,
           players: {
             include: { user: { select: { id: true, name: true, photoUrl: true } } },
           },
@@ -2089,6 +2174,9 @@ export class PeladaService {
 
     const rosterA = teams.find((t) => t.name === data.teamAName);
     const rosterB = teams.find((t) => t.name === data.teamBName);
+    // quem jogou parte da partida (entrou ou saiu) tambem conta
+    const liveSeen = live && [live.teamAName, live.teamBName].includes(data.teamAName) ? live.seen || {} : {};
+    const withSeen = (ids: string[], name: string) => Array.from(new Set([...ids, ...(liveSeen[name] || [])]));
     const inGoal = [...(rosterA?.players || []), ...(rosterB?.players || [])]
       .filter((p) => p.isGoalkeeper || p.improvisedGoalkeeper)
       .map((p) => p.id);
@@ -2103,8 +2191,8 @@ export class PeladaService {
       ...(liveEvents ? { events: liveEvents } : {}),
       ...(rosterA && rosterB
         ? {
-          teamAPlayerIds: rosterA.players.map((p) => p.id),
-          teamBPlayerIds: rosterB.players.map((p) => p.id),
+          teamAPlayerIds: withSeen(rosterA.players.map((p) => p.id), data.teamAName),
+          teamBPlayerIds: withSeen(rosterB.players.map((p) => p.id), data.teamBName),
           goalkeeperIds: inGoal,
         }
         : {}),
@@ -2607,7 +2695,7 @@ export class PeladaService {
           400
         );
       }
-      envelope.liveMatch = { ...live, teamAName: input.teamAName, teamBName: input.teamBName };
+      envelope.liveMatch = { ...live, teamAName: input.teamAName, teamBName: input.teamBName, seen: {} };
     });
     return this.getById(peladaId, actorUserId);
   }
@@ -2922,12 +3010,90 @@ export class PeladaService {
     return { sent, skipped, muted, pending: pending.length };
   }
 
+  /**
+   * Lembra quem ainda nao respondeu (status INVITED).
+   * Manual: no maximo 1 a cada 6 horas por pessoa. Automatico: 1 por dia.
+   */
+  async sendRsvpReminders(peladaId: string, actorUserId: string | null, now = new Date()) {
+    const pelada: any = actorUserId
+      ? await this.ensureCanManage(peladaId, actorUserId)
+      : await prisma.pelada.findUnique({ where: { id: peladaId }, include: { players: true } });
+    if (!pelada || pelada.status !== 'OPEN') return { sent: 0, skipped: 0, muted: 0, pending: 0 };
+    const pending = pelada.players.filter((p: any) => p.status === 'INVITED' && p.userId);
+    const since = new Date(now.getTime() - (actorUserId ? 6 : 20) * 60 * 60 * 1000);
+    const local = new Date(new Date(pelada.dateTime).getTime() - 3 * 60 * 60 * 1000);
+    const when = `${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][local.getUTCDay()]} às ${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
+    let sent = 0;
+    let skipped = 0;
+    let muted = 0;
+    for (const p of pending) {
+      if (await notificationService.sentSince(p.userId, 'RSVP_PENDING', peladaId, since)) {
+        skipped++;
+        continue;
+      }
+      const delivered = await notificationService.notify([p.userId], {
+        type: 'RSVP_PENDING',
+        title: `Você vai na ${pelada.title}?`,
+        body: `${when} · ${pelada.location}. Toque para responder.`,
+        peladaId,
+        quickRsvp: true,
+      });
+      if (delivered.length > 0) sent++;
+      else muted++;
+    }
+    return { sent, skipped, muted, pending: pending.length };
+  }
+
+  /** Organizador volta todo mundo (cadastrado) para "nao respondeu". */
+  async resetRsvps(peladaId: string, actorUserId: string) {
+    const pelada = await this.ensureOrganizer(peladaId, actorUserId);
+    if ((pelada as any).status !== 'OPEN') {
+      throw this.createHttpError('Só dá para zerar as respostas com a lista aberta.', 400);
+    }
+    await prisma.peladaPlayer.updateMany({
+      where: { peladaId, userId: { not: null } },
+      data: { status: 'INVITED', attendanceStatus: 'PENDING' },
+    });
+    return this.getById(peladaId, actorUserId);
+  }
+
+  // ---------- despesas ----------
+  async addExpense(
+    peladaId: string,
+    actorUserId: string,
+    input: { description: string; amount: number; spentAt?: string }
+  ) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const seriesId = pelada.seriesId || pelada.id;
+    await prisma.expense.create({
+      data: {
+        seriesId,
+        peladaId,
+        description: input.description.trim(),
+        amount: Math.round(input.amount * 100) / 100,
+        spentAt: input.spentAt ? new Date(input.spentAt) : new Date(pelada.dateTime),
+        createdBy: actorUserId,
+      },
+    });
+    return { ok: true };
+  }
+
+  async deleteExpense(peladaId: string, actorUserId: string, expenseId: string) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const seriesId = pelada.seriesId || pelada.id;
+    await prisma.expense.deleteMany({ where: { id: expenseId, seriesId } });
+    return { ok: true };
+  }
+
   /** Rotina diaria (Vercel Cron): lembrete do Pix, lista da proxima semana e votacoes vencidas. */
   async runDailyAutomations(now = new Date()) {
-    const result = { paymentReminders: 0, listsOpened: 0, votingsClosed: 0, errors: 0 };
+    const result = { paymentReminders: 0, rsvpReminders: 0, listsOpened: 0, votingsClosed: 0, errors: 0 };
     const recent = await prisma.pelada.findMany({
       where: {
-        dateTime: { gte: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000), lte: now },
+        dateTime: {
+          gte: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000),
+          lte: new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000),
+        },
         status: { in: ['FINISHED', 'IN_PROGRESS', 'OPEN'] },
       },
     });
@@ -2937,11 +3103,17 @@ export class PeladaService {
         const envelope = this.parseTeamsEnvelope(p);
         const automation = envelope.config.automation || normalizeAutomation(null);
 
+        if (p.status === 'OPEN' && automation.rsvpReminder && isRsvpReminderDay(p.dateTime, now)) {
+          const r = await this.sendRsvpReminders(p.id, null, now);
+          result.rsvpReminders += r.sent;
+        }
+
         if (automation.paymentReminder && isPaymentReminderDay(p.dateTime, now)) {
           const r = await this.sendPaymentReminders(p.id, null, now);
           result.paymentReminders += r.sent;
         }
 
+        if (p.dateTime.getTime() > now.getTime()) continue; // o resto vale so para peladas que ja aconteceram
         if (await this.closeVotingIfDue(p, now)) result.votingsClosed++;
 
         if (p.status === 'FINISHED' && p.isRecurring && automation.nextListDaysBefore > 0) {
@@ -3013,7 +3185,7 @@ export class PeladaService {
       const seriesId = pelada.seriesId || pelada.id;
       const seriesEditions = await prisma.pelada.findMany({
         where: { OR: [{ id: seriesId }, { seriesId }] },
-        select: { id: true, status: true, players: true },
+        select: { id: true, status: true, players: true, matchesJson: true },
       });
       const history = this.buildSkillHistory(seriesEditions, peladaId);
       const ratings = await this.loadSkillRatings(seriesId);
@@ -3149,6 +3321,7 @@ export class PeladaService {
   async adjustTeams(peladaId: string, actorUserId: string, input: AdjustTeamsInput) {
     const pelada = await this.ensureCanManage(peladaId, actorUserId);
     const envelope = this.parseTeamsEnvelope(pelada);
+    this.markSeen(envelope);
 
     type Slot = { list: DrawnTeamPlayer[]; index: number; label: string };
     const locate = (playerId: string): Slot | null => {
@@ -3213,6 +3386,7 @@ export class PeladaService {
     envelope.lastRotation = null;
     envelope.lastRotationSummary = summary;
 
+    this.markSeen(envelope);
     await prisma.pelada.update({
       where: { id: peladaId },
       data: { teamsJson: JSON.stringify(envelope) },
@@ -3240,6 +3414,8 @@ export class PeladaService {
         status: true,
         dateTime: true,
         matchesJson: true,
+        teamsJson: true,
+        playersPerTeam: true,
         players: {
           include: { user: { select: { id: true, name: true, photoUrl: true } } },
         },

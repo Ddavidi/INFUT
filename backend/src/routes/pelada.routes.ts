@@ -18,6 +18,7 @@ import {
   teamPhotoSchema,
   adjustTeamsSchema,
   skillRatingSchema,
+  expenseSchema,
   updateCheckinSchema,
   updateGameConfigSchema,
   updatePaymentSchema,
@@ -77,6 +78,10 @@ router.post('/:id/teams/adjust', authMiddleware, validate(adjustTeamsSchema), (r
 router.get('/:id/ranking', authMiddleware, (req, res, next) => peladaController.getRanking(req, res, next));
 router.get('/:id/finance', authMiddleware, (req, res, next) => peladaController.getMonthlyCash(req, res, next));
 router.post('/:id/payment-reminders', authMiddleware, (req, res, next) => peladaController.sendPaymentReminders(req, res, next));
+router.post('/:id/rsvp-reminders', authMiddleware, (req, res, next) => peladaController.sendRsvpReminders(req, res, next));
+router.post('/:id/rsvp-reset', authMiddleware, (req, res, next) => peladaController.resetRsvps(req, res, next));
+router.post('/:id/expenses', authMiddleware, validate(expenseSchema), (req, res, next) => peladaController.addExpense(req, res, next));
+router.delete('/:id/expenses/:expenseId', authMiddleware, (req, res, next) => peladaController.deleteExpense(req, res, next));
 router.put('/:id/skill-ratings', authMiddleware, validate(skillRatingSchema), (req, res, next) => peladaController.setSkillRating(req, res, next));
 
 export default router;

@@ -91,6 +91,8 @@ export interface AutomationConfig {
   closeVotingHours: 0 | 6 | 12 | 24 | 48;
   /** lembrete do Pix no dia seguinte e 3 dias depois */
   paymentReminder: boolean;
+  /** lembra quem nao respondeu (2 dias antes e no dia) */
+  rsvpReminder?: boolean;
 }
 
 export interface LiveGoalEvent {
@@ -188,6 +190,8 @@ export interface PeladaRankingEntry {
   ownGoals: number;
   wins: number;
   mvps: number;
+  /** vezes na Selecao da semana */
+  teamOfWeek?: number;
   /** defesa (automatico, partidas com escalacao registrada) */
   matches?: number;
   cleanSheets?: number;
@@ -259,7 +263,16 @@ export interface MonthlyCash {
   month: string;
   label: string;
   months: { key: string; label: string }[];
-  totals: { received: number; waiting: number; pending: number; expected: number; paidPct: number };
+  totals: {
+    received: number;
+    waiting: number;
+    pending: number;
+    expected: number;
+    paidPct: number;
+    expenses?: number;
+    balance?: number;
+  };
+  expenses?: { id: string; description: string; amount: number; spentAt: string }[];
   editions: { id: string; dateTime: string; status: string; players: number; received: number; open: number }[];
   monthly: {
     members: { key: string; name: string; photoUrl: string | null; amount: number; status: PaymentStatus }[];

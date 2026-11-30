@@ -415,6 +415,40 @@ export class PeladaController {
     }
   }
 
+  async sendRsvpReminders(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.sendRsvpReminders(String(req.params.id), req.user!.userId));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async resetRsvps(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.resetRsvps(String(req.params.id), req.user!.userId));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addExpense(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(201).json(await peladaService.addExpense(String(req.params.id), req.user!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async deleteExpense(req: Request, res: Response, next: NextFunction) {
+    try {
+      res
+        .status(200)
+        .json(await peladaService.deleteExpense(String(req.params.id), req.user!.userId, String(req.params.expenseId)));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async sendPaymentReminders(req: Request, res: Response, next: NextFunction) {
     try {
       res.status(200).json(await peladaService.sendPaymentReminders(String(req.params.id), req.user!.userId));

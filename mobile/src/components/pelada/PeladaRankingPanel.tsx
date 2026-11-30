@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator, Pressable, ScrollView } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Avatar } from '../ui/Avatar';
+import { PlayerStatsSheet } from './PlayerStatsSheet';
 import { getPeladaRanking } from '../../services/peladaService';
 import { Pelada, PeladaRanking, PeladaRankingEntry, SeasonAward, SeasonAwardKind } from '../../types';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
@@ -71,6 +72,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
   const [scope, setScope] = useState<Scope>(pelada.status === 'OPEN' ? 'season' : 'edition');
   const [seasonId, setSeasonId] = useState<string | undefined>(undefined);
   const [view, setView] = useState<View_>('attack');
+  const [profileKey, setProfileKey] = useState<string | null>(null);
   const [data, setData] = useState<PeladaRanking | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -235,7 +237,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                 isGk ? `gol · ${e.gkCleanSheets || 0} SG` : null,
               ].filter(Boolean);
               return (
-                <View key={e.key} style={[styles.row, isMe && styles.rowMe]}>
+                <Pressable key={e.key} style={[styles.row, isMe && styles.rowMe]} onPress={() => setProfileKey(e.key)} accessibilityRole="button" accessibilityLabel={`Ver números de ${e.name}`}>
                   <Text style={[styles.pos, i === 0 && { color: colors.gold }]}>{i + 1}</Text>
                   <Avatar
                     name={e.name}
@@ -268,7 +270,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                   </Text>
                   <Text style={styles.statColNarrow}>{e.bestUnbeaten || 0}</Text>
                   <Text style={styles.statColNarrow}>{e.matches || 0}</Text>
-                </View>
+                </Pressable>
               );
             })}
             <View style={styles.footRow}>
@@ -295,7 +297,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
           {list.map((e, i) => {
             const isMe = Boolean(currentUserId && e.userId === currentUserId);
             return (
-              <View key={e.key} style={[styles.row, isMe && styles.rowMe]}>
+              <Pressable key={e.key} style={[styles.row, isMe && styles.rowMe]} onPress={() => setProfileKey(e.key)} accessibilityRole="button" accessibilityLabel={`Ver números de ${e.name}`}>
                 <Text style={[styles.pos, i === 0 && { color: colors.gold }]}>{i + 1}</Text>
                 <Avatar
                   name={e.name}
@@ -324,7 +326,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
                 <Text style={styles.statColNarrow}>{e.wins}</Text>
                 <Text style={styles.statColNarrow}>{e.matches || 0}</Text>
                 {showGames ? <Text style={styles.statColNarrow}>{e.games}</Text> : null}
-              </View>
+              </Pressable>
             );
           })}
           <View style={styles.footRow}>
@@ -337,6 +339,14 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
           </View>
         </View>
       )}
+      <PlayerStatsSheet
+        visible={Boolean(profileKey)}
+        entry={(data?.series || []).find((x) => x.key === profileKey) || list.find((x) => x.key === profileKey) || null}
+        peladaTitle={pelada.title}
+        seasonLabel={season?.label}
+        awards={season?.awards || []}
+        onClose={() => setProfileKey(null)}
+      />
     </View>
   );
 }

@@ -38,7 +38,7 @@ import {
 import { useResponsive } from '../../hooks/useResponsive';
 import { useAuth } from '../../hooks/useAuth';
 import { useUnreadNotifications } from '../../hooks/useUnreadNotifications';
-import { refreshWebPushSubscription, takePeladaIdFromUrl } from '../../utils/webPush';
+import { refreshWebPushSubscription, takePeladaLinkFromUrl } from '../../utils/webPush';
 import { FadeInView, ScalePressable, PulseDot } from '../../components/ui/Motion';
 
 type Props = {
@@ -255,8 +255,8 @@ export function FeedScreen({ navigation }: Props) {
 
   // Toque numa notificacao abre o app em /?pelada=<id>
   useEffect(() => {
-    const peladaId = takePeladaIdFromUrl();
-    if (peladaId) navigation.navigate('PeladaDetails', { peladaId });
+    const link = takePeladaLinkFromUrl();
+    if (link) navigation.navigate('PeladaDetails', { peladaId: link.peladaId, quickRsvp: link.quickRsvp });
     refreshWebPushSubscription();
   }, [navigation]);
 

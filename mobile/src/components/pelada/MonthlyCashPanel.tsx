@@ -1,9 +1,11 @@
 // Caixa do mes: soma todas as edicoes do mes (avulsos por jogo, mensalista uma vez) e mostra quem deve
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '../ui/Avatar';
-import { getMonthlyCash } from '../../services/peladaService';
+import { addPeladaExpense, deletePeladaExpense, getMonthlyCash } from '../../services/peladaService';
+import { showConfirm, showMessage } from '../../utils/alerts';
+import { maskCurrency, parseCurrency } from '../../utils/masks';
 import { MonthlyCash, PaymentStatus } from '../../types';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 import { formatBRL } from '../../utils/masks';
@@ -77,6 +79,39 @@ export function MonthlyCashPanel({ peladaId, peladaTitle, pixKey, syncVersion }:
   }
 
   const owing = data?.debtors.filter((d) => d.amount > 0).length || 0;
+  const [expDesc, setExpDesc] = useState('');
+  const [expAmount, setExpAmount] = useState('');
+  const [savingExp, setSavingExp] = useState(false);
+
+  async function addExpense() {
+    const amount = parseCurrency(expAmount);
+    if (expDesc.trim().length < 2 || !amount || amount <= 0) {
+      showMessage('Despesa', 'Preencha a descrição e o valor.');
+      return;
+    }
+    setSavingExp(true);
+    try {
+      await addPeladaExpense(peladaId, { description: expDesc.trim(), amount });
+      setExpDesc('');
+      setExpAmount('');
+      await load();
+    } catch (e: any) {
+      showMessage('Despesa', e.response?.data?.error || 'Não foi possível salvar agora.');
+    } finally {
+      setSavingExp(false);
+    }
+  }
+
+  function removeExpense(id: string, description: string) {
+    showConfirm('Apagar despesa', `Apagar "${description}"?`, async () => {
+      try {
+        await deletePeladaExpense(peladaId, id);
+        await load();
+      } catch {
+        showMessage('Despesa', 'Não foi possível apagar agora.');
+      }
+    }, 'Apagar');
+  }
 
   return (
     <View style={styles.card}>
@@ -233,6 +268,77 @@ export function MonthlyCashPanel({ peladaId, peladaTitle, pixKey, syncVersion }:
           ) : (
             <Text style={styles.empty}>Nenhuma pelada neste mês.</Text>
           )}
+          <View style={{ gap: 6 }}>
+            <Text style={styles.sectionTitle}>Despesas do mês</Text>
+            {(data.expenses || []).length === 0 ? (
+              <Text style={styles.detail}>Nenhuma despesa lançada (quadra, bola, coletes...).</Text>
+            ) : (
+              (data.expenses || []).map((e) => (
+                <View key={e.id} style={styles.editionRow}>
+                  <Text style={styles.editionDate}>{dayLabel(e.spentAt)}</Text>
+                  <Text style={[styles.detail, { flex: 1 }]} numberOfLines={1}>
+                    {e.description}
+                  </Text>
+                  <Text style={[styles.detail, { color: colors.error }]}>- {formatBRL(e.amount)}</Text>
+                  <TouchableOpacity
+                    onPress={() => removeExpense(e.id, e.description)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Apagar ${e.description}`}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+            <View style={styles.expForm}>
+              <TextInput
+                value={expDesc}
+                onChangeText={setExpDesc}
+                placeholder="Ex.: aluguel da quadra"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.expInput, { flex: 1 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                maxLength={80}
+              />
+              <TextInput
+                value={expAmount}
+                onChangeText={(t) => setExpAmount(maskCurrency(t))}
+                placeholder="R$ 0,00"
+                placeholderTextColor={colors.textMuted}
+                keyboardType="numeric"
+                style={[styles.expInput, { width: 110 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+              />
+              <TouchableOpacity
+                style={[styles.expAdd, savingExp && { opacity: 0.5 }]}
+                onPress={addExpense}
+                disabled={savingExp}
+                accessibilityRole="button"
+                accessibilityLabel="Lançar despesa"
+              >
+                <Ionicons name="add" size={20} color={colors.textInverse} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.balanceBox}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.totalLabel}>Saldo do mês</Text>
+              <Text style={styles.detail}>
+                Recebido {formatBRL(data.totals.received)} − despesas {formatBRL(data.totals.expenses || 0)}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.balanceValue,
+                { color: (data.totals.balance ?? data.totals.received) >= 0 ? colors.success : colors.error },
+              ]}
+              numberOfLines={1}
+            >
+              {(data.totals.balance ?? data.totals.received) < 0 ? '-' : ''}
+              {formatBRL(Math.abs(data.totals.balance ?? data.totals.received))}
+            </Text>
+          </View>
+
           <Text style={styles.foot}>Mensalista conta uma vez no mês. Avulsos e goleiros contam por pelada.</Text>
         </View>
       ) : null}
@@ -315,5 +421,37 @@ const styles = themed(() =>
     editionDate: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.sm, width: 44 },
     empty: { color: colors.textSecondary, fontSize: fonts.sizes.sm, textAlign: 'center', paddingVertical: spacing.sm },
     foot: { color: colors.textMuted, fontSize: 11 },
+    expForm: { flexDirection: 'row', gap: 6, alignItems: 'center', marginTop: 4 },
+    expInput: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: borderRadius.md,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+      color: colors.textPrimary,
+      fontSize: fonts.sizes.sm,
+      minWidth: 0,
+    },
+    expAdd: {
+      width: 40,
+      height: 40,
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    balanceBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      padding: spacing.sm + 4,
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    balanceValue: { fontFamily: fonts.display, fontSize: 22, flexShrink: 0, fontWeight: '800', fontVariant: ['tabular-nums'] },
   })
 );

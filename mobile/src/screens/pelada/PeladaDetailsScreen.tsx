@@ -18,6 +18,8 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppStackParamList } from '../../navigation';
 import { PeladaConfigModal, ConfigModalTab } from '../../components/pelada/PeladaConfigModal';
 import {
+  sendRsvpReminders,
+  resetPeladaRsvps,
   sendPaymentReminders,
   deletePelada,
   getPeladaById,
@@ -31,7 +33,7 @@ import { showConfirm, showMessage } from '../../utils/alerts';
 import { describePrices, hasAnyPrice } from '../../utils/prices';
 import { formatBRL } from '../../utils/masks';
 import { formatPeladaSchedule } from '../../utils/dateTime';
-import { buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
+import { buildRsvpUrl, buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
 import { getPositionsForSport } from '../../constants/sports';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
@@ -46,6 +48,7 @@ import QRCode from 'react-native-qrcode-svg';
 import { PeladaRankingPanel } from '../../components/pelada/PeladaRankingPanel';
 import { MonthlyCashPanel } from '../../components/pelada/MonthlyCashPanel';
 import { AutomationModal } from '../../components/pelada/AutomationModal';
+import { QuickRsvpModal } from '../../components/pelada/QuickRsvpModal';
 import { Avatar } from '../../components/ui/Avatar';
 import { useAuth } from '../../hooks/useAuth';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -70,7 +73,9 @@ function getPaymentLabel(status: PaymentStatus): { text: string; color: string; 
 }
 
 export function PeladaDetailsScreen({ navigation, route }: Props) {
-  const { peladaId } = route.params;
+  const { peladaId, quickRsvp } = route.params;
+  const [quickOpen, setQuickOpen] = useState(Boolean(quickRsvp));
+  const [rsvpReminding, setRsvpReminding] = useState(false);
   const { isDesktop, containerMaxWidth, pagePadding, topSpace } = useResponsive();
   const { user } = useAuth();
 
@@ -132,6 +137,49 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   const isOrganizer = pelada?.myRole === 'ORGANIZER';
   const canManage = pelada?.myRole === 'ORGANIZER' || pelada?.myRole === 'CO_ORGANIZER';
+
+  async function handleRsvpReminders() {
+    if (!pelada) return;
+    setRsvpReminding(true);
+    try {
+      const r = await sendRsvpReminders(pelada.id);
+      showMessage(
+        'Cobrança enviada',
+        r.sent > 0
+          ? `${r.sent} ${r.sent === 1 ? 'pessoa recebeu' : 'pessoas receberam'} o aviso para responder.${r.skipped ? ` ${r.skipped} já tinham sido cobradas nas últimas 6 horas.` : ''}`
+          : r.pending === 0
+            ? 'Todo mundo já respondeu.'
+            : r.skipped > 0
+              ? 'Quem falta responder já foi cobrado nas últimas 6 horas.'
+              : 'Quem falta responder desligou esse tipo de aviso. Cobre pelo WhatsApp.'
+      );
+    } catch (error: any) {
+      showMessage('Erro', error.response?.data?.error || 'Não foi possível cobrar agora.');
+    } finally {
+      setRsvpReminding(false);
+    }
+  }
+
+  function handleResetRsvps() {
+    if (!pelada) return;
+    showConfirm(
+      'Zerar respostas',
+      'Todo mundo volta para "não respondeu" e precisa confirmar de novo. Convidados avulsos continuam como estão.',
+      () => runAction(() => resetPeladaRsvps(pelada.id), 'Respostas zeradas. Agora é só cobrar no grupo.'),
+      'Zerar'
+    );
+  }
+
+  async function handleQuickAnswer(answer: 'LINE' | 'GOALKEEPER' | 'DECLINED') {
+    if (!pelada) return;
+    await runAction(() =>
+      rsvpPelada(
+        pelada.id,
+        answer === 'DECLINED' ? { status: 'DECLINED' } : { status: 'CONFIRMED', isGoalkeeper: answer === 'GOALKEEPER' }
+      )
+    );
+    setQuickOpen(false);
+  }
 
   async function handleRemindInApp() {
     if (!pelada) return;
@@ -219,7 +267,9 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       gks.map((p, i) => `${i + 1}. ${p.displayName}`).join(NL) || '—',
       ...(wait.length ? ['', `*Espera (${wait.length})*`, wait.map((p, i) => `${i + 1}. ${p.displayName}`).join(NL)] : []),
       '',
-      `${open === 0 ? 'Lista cheia! Quem quiser entra na espera' : open ? `Faltam ${open} na linha` : 'Confirme sua presença'} 👉 ${buildInviteUrl(pelada.inviteCode)}`,
+      `${open === 0 ? 'Lista cheia! Quem quiser entra na espera' : open ? `Faltam ${open} na linha` : 'Confirme sua presença'}`,
+      `Responder (Vou / Goleiro / Não vou) 👉 ${buildRsvpUrl(pelada.id)}`,
+      `Ainda não entrou na pelada? 👉 ${buildInviteUrl(pelada.inviteCode)}`,
     ];
     const message = sections.join(NL);
     await shareOrCopyText('Lista copiada!', message, 'Lista da pelada copiada para colar no grupo do WhatsApp.');
@@ -562,6 +612,17 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         setShowConfigModal(true);
       },
     },
+    ...(isOrganizer && peladaStatus === 'OPEN'
+      ? [
+        {
+          key: 'reset',
+          label: 'Zerar respostas',
+          description: 'Todo mundo volta para "não respondeu"',
+          icon: 'refresh-outline' as const,
+          onPress: handleResetRsvps,
+        },
+      ]
+      : []),
     {
       key: 'automation',
       label: 'Automações',
@@ -1009,6 +1070,19 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
               <Text style={styles.countTagText}>{noAnswer.length}</Text>
             </View>
           </View>
+          {canManage && peladaStatus === 'OPEN' ? (
+            <TouchableOpacity
+              style={[styles.whatsappGroupBtn, { marginTop: spacing.sm }]}
+              onPress={handleRsvpReminders}
+              disabled={rsvpReminding}
+              accessibilityRole="button"
+              accessibilityLabel="Cobrar respostas no app"
+            >
+              <Text style={styles.whatsappGroupBtnText}>
+                {rsvpReminding ? 'Enviando...' : `Cobrar respostas no app (${noAnswer.length})`}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
           <View style={styles.noAnswerWrap}>
             {noAnswer.map((p) => (
               <View key={p.id} style={styles.noAnswerChip}>
@@ -1584,6 +1658,23 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           onClose={() => setShowManageSheet(false)}
         />
       )}
+
+      {quickOpen && peladaStatus === 'OPEN' ? (
+        <QuickRsvpModal
+          visible
+          title={pelada.title}
+          whenLabel={formatPeladaSchedule(pelada.dateTime, pelada.durationHours)}
+          location={pelada.location}
+          current={
+            pelada.myStatus === 'CONFIRMED' && pelada.myPlayer?.isGoalkeeper
+              ? 'GOALKEEPER'
+              : (pelada.myStatus as any) || null
+          }
+          busy={actionLoading}
+          onAnswer={handleQuickAnswer}
+          onClose={() => setQuickOpen(false)}
+        />
+      ) : null}
 
       {canManage && (
         <AutomationModal

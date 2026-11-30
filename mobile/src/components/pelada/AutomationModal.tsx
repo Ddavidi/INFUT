@@ -15,7 +15,7 @@ interface Props {
   onSaved: (p: Pelada) => void;
 }
 
-export const DEFAULT_AUTOMATION: AutomationConfig = { nextListDaysBefore: 0, closeVotingHours: 0, paymentReminder: false };
+export const DEFAULT_AUTOMATION: AutomationConfig = { nextListDaysBefore: 0, closeVotingHours: 0, paymentReminder: false, rsvpReminder: true };
 
 const LIST_OPTIONS = [
   { value: 0, label: 'Desligado' },
@@ -96,6 +96,26 @@ export function AutomationModal({ visible, pelada, onClose, onSaved }: Props) {
           <Text style={styles.sub}>O INFUT faz sozinho o que você faz toda semana. Tudo roda às 9h e vale para as próximas edições.</Text>
 
           <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: spacing.md }}>
+            <View style={styles.block}>
+              <View style={styles.rowBetween}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.blockTitle}>Lembrar quem não respondeu</Text>
+                  <Text style={styles.blockText}>
+                    Quem ainda não marcou Vou, Goleiro ou Não vou recebe um aviso 2 dias antes e no dia do jogo, com
+                    resposta em um toque.
+                  </Text>
+                </View>
+                <Switch
+                  value={value.rsvpReminder !== false}
+                  onValueChange={(v) => setValue((s) => ({ ...s, rsvpReminder: v }))}
+                  trackColor={{ true: colors.primary, false: colors.surfaceLight }}
+                  thumbColor="#FFFFFF"
+                  {...({ activeThumbColor: '#FFFFFF' } as any)}
+                  accessibilityLabel="Lembrar quem não respondeu"
+                />
+              </View>
+            </View>
+
             <View style={styles.block}>
               <View style={styles.rowBetween}>
                 <View style={{ flex: 1, minWidth: 0 }}>

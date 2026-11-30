@@ -4,6 +4,11 @@ import { showMessage } from './alerts';
 
 export const APP_WEB_URL = 'https://infut.vercel.app';
 
+/** Link que abre a pelada com a resposta rapida (Vou / Goleiro / Nao vou) */
+export function buildRsvpUrl(peladaId: string): string {
+  return `${APP_WEB_URL}/?pelada=${peladaId}&rsvp=1`;
+}
+
 export function buildInviteUrl(inviteCode: string): string {
   return `${APP_WEB_URL}/?code=${encodeURIComponent(inviteCode.trim().toUpperCase())}`;
 }

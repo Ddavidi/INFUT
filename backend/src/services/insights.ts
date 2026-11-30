@@ -193,6 +193,8 @@ export interface StatLine {
   ownGoals: number;
   wins: number;
   mvps: number;
+  /** vezes na Selecao da semana */
+  teamOfWeek?: number;
   // defesa (automatico, a partir do placar de cada partida)
   matches?: number;
   cleanSheets?: number;
@@ -251,6 +253,10 @@ export interface SkillHistory {
   assists: number;
   wins: number;
   mvps: number;
+  /** partidas com escalacao registrada (defesa) */
+  matches?: number;
+  cleanSheets?: number;
+  plusMinus?: number;
 }
 
 /**
@@ -261,7 +267,11 @@ export function skillFromHistory(h: SkillHistory | undefined | null): number {
   if (!h || h.games <= 0) return 3;
   const perGame = (n: number) => n / h.games;
   // por edicao (uma noite tem varios jogos curtos): gols ~0-6, vitorias ~0-6
-  const raw = perGame(h.goals) * 0.5 + perGame(h.assists) * 0.35 + perGame(h.wins) * 0.15 + perGame(h.mvps) * 1.0;
+  let raw = perGame(h.goals) * 0.5 + perGame(h.assists) * 0.35 + perGame(h.wins) * 0.15 + perGame(h.mvps) * 1.0;
+  // defesa: jogos sem sofrer gol e saldo por partida valorizam zagueiros e goleiros
+  if (h.matches && h.matches > 0) {
+    raw += ((h.cleanSheets || 0) / h.matches) * 1.2 + Math.max(-0.6, Math.min(0.6, ((h.plusMinus || 0) / h.matches) * 0.3));
+  }
   // raw tipico: 0 (fraco) a ~3 (muito forte) -> 1 a 5
   const fromStats = 1 + Math.min(4, raw * 1.3);
   // pouca amostra puxa para a media

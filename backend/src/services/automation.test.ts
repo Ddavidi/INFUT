@@ -12,16 +12,18 @@ import {
 } from './automation';
 
 test('configuracao das automacoes tem padrao seguro e valida valores', () => {
-  assert.deepEqual(normalizeAutomation(undefined), { nextListDaysBefore: 0, closeVotingHours: 0, paymentReminder: false });
+  assert.deepEqual(normalizeAutomation(undefined), { nextListDaysBefore: 0, closeVotingHours: 0, paymentReminder: false, rsvpReminder: true });
   assert.deepEqual(normalizeAutomation({ nextListDaysBefore: 2, closeVotingHours: 24, paymentReminder: false }), {
     nextListDaysBefore: 2,
     closeVotingHours: 24,
     paymentReminder: false,
+    rsvpReminder: true,
   });
   assert.deepEqual(normalizeAutomation({ nextListDaysBefore: 9, closeVotingHours: 5 }), {
     nextListDaysBefore: 0,
     closeVotingHours: 0,
     paymentReminder: false,
+    rsvpReminder: true,
   });
 });
 
@@ -64,4 +66,13 @@ test('preferencias de notificacao', () => {
   assert.equal(isMuted(prefs, 'NEW_EDITION'), false);
   assert.equal(isMuted(prefs, 'TEST'), false);
   assert.deepEqual(parsePrefs('nao e json'), parsePrefs(null));
+});
+
+test('lembrete de resposta: 2 dias antes e no dia', () => {
+  const { isRsvpReminderDay } = require('./automation');
+  const game = new Date('2026-12-05T13:30:00Z'); // sabado 10h30
+  assert.equal(isRsvpReminderDay(game, new Date('2026-12-03T12:00:00Z')), true); // quinta
+  assert.equal(isRsvpReminderDay(game, new Date('2026-12-04T12:00:00Z')), false); // sexta
+  assert.equal(isRsvpReminderDay(game, new Date('2026-12-05T12:00:00Z')), true); // no dia
+  assert.equal(isRsvpReminderDay(game, new Date('2026-12-06T12:00:00Z')), false); // depois
 });

@@ -296,6 +296,26 @@ export async function getMonthlyCash(peladaId: string, month?: string): Promise<
   return response.data;
 }
 
+/** Lembra no app quem ainda nao respondeu (no maximo 1 vez a cada 6h por pessoa) */
+export async function sendRsvpReminders(peladaId: string): Promise<{ sent: number; skipped: number; muted: number; pending: number }> {
+  const response = await api.post(`/peladas/${peladaId}/rsvp-reminders`);
+  return response.data;
+}
+
+/** Organizador volta todo mundo para "nao respondeu" */
+export async function resetPeladaRsvps(peladaId: string): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/rsvp-reset`);
+  return response.data;
+}
+
+export async function addPeladaExpense(peladaId: string, input: { description: string; amount: number }): Promise<void> {
+  await api.post(`/peladas/${peladaId}/expenses`, input);
+}
+
+export async function deletePeladaExpense(peladaId: string, expenseId: string): Promise<void> {
+  await api.delete(`/peladas/${peladaId}/expenses/${expenseId}`);
+}
+
 /** Lembra no app quem ainda nao pagou (no maximo 1 vez a cada 6h por pessoa) */
 export async function sendPaymentReminders(peladaId: string): Promise<{ sent: number; skipped: number; muted: number; pending: number }> {
   const response = await api.post(`/peladas/${peladaId}/payment-reminders`);

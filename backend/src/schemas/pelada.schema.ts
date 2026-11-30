@@ -75,6 +75,7 @@ export const updateGameConfigSchema = z.object({
       nextListDaysBefore: z.number().int().min(0).max(6),
       closeVotingHours: z.union([z.literal(0), z.literal(6), z.literal(12), z.literal(24), z.literal(48)]),
       paymentReminder: z.boolean(),
+      rsvpReminder: z.boolean(),
     })
     .partial()
     .optional(),
@@ -139,6 +140,12 @@ export const teamPhotoSchema = z.object({
     .max(400_000)
     .regex(/^data:image\/(png|jpe?g|webp);base64,|^https?:\/\//i, 'Foto invalida')
     .nullable(),
+});
+
+export const expenseSchema = z.object({
+  description: z.string().trim().min(2, 'Descreva a despesa').max(80),
+  amount: z.number().positive('Valor precisa ser maior que zero').max(100000),
+  spentAt: z.string().datetime().optional(),
 });
 
 export const voteLineupSchema = z.object({

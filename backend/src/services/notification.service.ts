@@ -12,6 +12,7 @@ export type NotificationType =
   | 'PAYMENT_CONFIRMED'
   | 'PAYMENT_REPORTED'
   | 'PAYMENT_PENDING'
+  | 'RSVP_PENDING'
   | 'PROMOTED_FROM_WAITLIST'
   | 'SPOT_OPENED'
   | 'GAME_TODAY'
@@ -22,6 +23,8 @@ export interface NotifyInput {
   title: string;
   body: string;
   peladaId?: string | null;
+  /** abre o app ja com a resposta rapida (Vou / Goleiro / Nao vou) */
+  quickRsvp?: boolean;
 }
 
 let vapidReady: boolean | null = null;
@@ -127,7 +130,7 @@ export class NotificationService {
       const payload = JSON.stringify({
         title: input.title,
         body: input.body,
-        url: input.peladaId ? `/?pelada=${input.peladaId}` : '/',
+        url: input.peladaId ? `/?pelada=${input.peladaId}${input.quickRsvp ? '&rsvp=1' : ''}` : '/',
         tag: input.peladaId ? `${input.type}:${input.peladaId}` : input.type,
       });
       await Promise.all([

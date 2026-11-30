@@ -142,6 +142,12 @@ export function LoginScreen({ navigation }: Props) {
               <Button title="Entrar" onPress={handleLogin} loading={loading} style={{ marginTop: spacing.xs }} />
 
               <Button
+                title="Esqueci minha senha"
+                onPress={() => navigation.navigate('ForgotPassword', { email })}
+                variant="ghost"
+              />
+
+              <Button
                 title="Não tem conta? Criar agora"
                 onPress={() => navigation.navigate('Register')}
                 variant="ghost"

@@ -13,6 +13,8 @@ interface AuthContextData {
   /** logado, mas falta confirmar o e-mail */
   needsEmailVerification: boolean;
   verifyEmail: (code: string) => Promise<void>;
+  /** entra com uma resposta de login pronta (ex.: depois de trocar a senha) */
+  applyAuthResponse: (response: AuthResponse) => Promise<void>;
   resendVerificationCode: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string, extras?: ProfileExtras) => Promise<void>;
@@ -111,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!token,
         needsEmailVerification: !!token && user?.emailVerified === false,
         verifyEmail,
+        applyAuthResponse: handleAuth,
         resendVerificationCode,
         signIn,
         signUp,

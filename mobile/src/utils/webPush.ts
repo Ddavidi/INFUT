@@ -130,8 +130,8 @@ export async function refreshWebPushSubscription(): Promise<void> {
   }
 }
 
-/** ?pelada=<id> vindo do toque numa notificacao */
-export function takePeladaIdFromUrl(): string | null {
+/** ?pelada=<id>[&rsvp=1] vindo do toque numa notificacao ou do link do WhatsApp */
+export function takePeladaLinkFromUrl(): { peladaId: string; quickRsvp: boolean } | null {
   if (Platform.OS !== 'web') return null;
   const win = w();
   if (!win) return null;
@@ -139,10 +139,16 @@ export function takePeladaIdFromUrl(): string | null {
     const url = new URL(win.location.href);
     const id = url.searchParams.get('pelada');
     if (!id) return null;
+    const quickRsvp = url.searchParams.get('rsvp') === '1';
     url.searchParams.delete('pelada');
+    url.searchParams.delete('rsvp');
     win.history?.replaceState?.({}, '', `${url.pathname}${url.search}${url.hash}` || '/');
-    return /^[0-9a-f-]{20,40}$/i.test(id) ? id : null;
+    return /^[0-9a-f-]{20,40}$/i.test(id) ? { peladaId: id, quickRsvp } : null;
   } catch {
     return null;
   }
+}
+
+export function takePeladaIdFromUrl(): string | null {
+  return takePeladaLinkFromUrl()?.peladaId || null;
 }

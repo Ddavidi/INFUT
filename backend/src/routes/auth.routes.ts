@@ -25,6 +25,29 @@ router.post('/verify-email', authAllowUnverified, validate(verifySchema), async 
   }
 });
 
+const forgotSchema = z.object({ email: z.string().email('E-mail inválido') });
+const resetSchema = z.object({
+  email: z.string().email('E-mail inválido'),
+  code: z.string().regex(/^\s*\d{6}\s*$/, 'Digite os 6 números do código'),
+  newPassword: z.string().min(6, 'A senha precisa ter pelo menos 6 caracteres'),
+});
+
+router.post('/forgot-password', validate(forgotSchema), async (req, res, next) => {
+  try {
+    res.json(await authService.forgotPassword(req.body.email));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/reset-password', validate(resetSchema), async (req, res, next) => {
+  try {
+    res.json(await authService.resetPassword(req.body.email, req.body.code, req.body.newPassword));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.post('/resend-code', authAllowUnverified, async (req, res, next) => {
   try {
     res.json(await authService.sendVerificationCode(req.user!.userId));
