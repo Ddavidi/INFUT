@@ -1050,16 +1050,43 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   );
 
   const pastEditions = pelada.pastEditions || [];
+  // edicao anterior encerrada com votacao aberta (ex.: depois de preparar a proxima)
+  const openVotingBanner =
+    pelada.openVotingEditions && pelada.openVotingEditions.length > 0 ? (
+      <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+        {pelada.openVotingEditions.map((e) => {
+          const d = new Date(e.dateTime);
+          const day = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+          return (
+            <TouchableOpacity
+              key={e.id}
+              style={styles.voteBanner}
+              onPress={() => navigation.push('PostGame', { peladaId: e.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`Votação da pelada de ${day} aberta. Votar`}
+            >
+              <Ionicons name="trophy" size={18} color={colors.gold} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.voteBannerTitle}>Votação da pelada de {day} ainda aberta</Text>
+                <Text style={styles.voteBannerText}>Vote no MVP e monte a Seleção da semana</Text>
+              </View>
+              <Text style={styles.voteBannerCta}>Votar</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    ) : null;
+
   const pastEditionsContent = (
     <View style={styles.sectionCard}>
       <TouchableOpacity
         style={styles.accordionHeader}
         onPress={() => setExpandPastEditions((v) => !v)}
         accessibilityRole="button"
-        accessibilityLabel={`Expandir ou recolher peladas realizadas (${pastEditions.length})`}
+        accessibilityLabel={`Expandir ou recolher o histórico de edições (${pastEditions.length})`}
       >
         <View style={styles.accordionTitleRow}>
-          <Text style={styles.sectionTitleNoMargin}>Peladas Realizadas</Text>
+          <Text style={styles.sectionTitleNoMargin}>Histórico de edições</Text>
           <View style={styles.countTag}>
             <Text style={styles.countTagText}>{pastEditions.length}</Text>
           </View>
@@ -1073,7 +1100,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         <View style={styles.pastEditionsList}>
           {pastEditions.length === 0 ? (
             <Text style={styles.emptyListText}>
-              Nenhuma pelada anterior finalizada para esta série ainda.
+              Nenhuma edição anterior desta pelada ainda.
             </Text>
           ) : (
             pastEditions.map((edition) => {
@@ -1120,6 +1147,18 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                     >
                       <Text style={styles.pastEditionSummaryBtnText}>Súmula</Text>
                     </TouchableOpacity>
+                    {edition.status === 'FINISHED' ? (
+                      <TouchableOpacity
+                        style={styles.pastEditionSummaryBtn}
+                        onPress={() => navigation.push('PostGame', { peladaId: edition.id })}
+                        accessibilityRole="button"
+                        accessibilityLabel={edition.votingStatus === 'CLOSED' ? 'Ver resultado e votos' : 'Votar nesta edição'}
+                      >
+                        <Text style={styles.pastEditionSummaryBtnText}>
+                          {edition.votingStatus === 'CLOSED' ? 'Resultado' : 'Votar'}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
                       style={styles.pastEditionOpenBtn}
                       onPress={() => navigation.push('PeladaDetails', { peladaId: edition.id })}
@@ -1200,6 +1239,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         }
       >
         <FadeInView duration={220} offsetY={8} style={[styles.pageContainer, { maxWidth: containerMaxWidth }]}>
+          {effectiveTab === 'game' && openVotingBanner}
           {effectiveTab === 'game' &&
             (isDesktop ? (
               <View style={styles.desktopColumns}>
@@ -1218,13 +1258,13 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                 {whoIsGoingContent}
               </>
             ))}
+          {effectiveTab === 'game' && pastEditions.length > 0 ? pastEditionsContent : null}
 
           {effectiveTab === 'list' && rostersContent}
 
           {effectiveTab === 'ranking' && (
             <>
               <PeladaRankingPanel pelada={pelada} currentUserId={user?.id} />
-              {pastEditionsContent}
             </>
           )}
 
@@ -2420,6 +2460,19 @@ const styles = themed(() => StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm + 2,
   },
+  voteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    padding: spacing.md,
+    borderRadius: borderRadius.lg,
+    borderWidth: 1,
+    borderColor: colors.gold,
+    backgroundColor: colors.goldSoft,
+  },
+  voteBannerTitle: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.sm + 1 },
+  voteBannerText: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, marginTop: 2 },
+  voteBannerCta: { color: colors.gold, fontWeight: '800', fontSize: fonts.sizes.sm + 1 },
   playerAvatar: {
     width: 34,
     height: 34,

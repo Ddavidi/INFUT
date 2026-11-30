@@ -364,6 +364,10 @@ export interface Pelada {
   liveMatch?: LiveMatch | null;
   pastEditionsCount?: number;
   pastEditions?: PeladaPastEdition[];
+  /** edicoes anteriores encerradas com a votacao ainda aberta (detalhe da pelada) */
+  openVotingEditions?: { id: string; dateTime: string }[];
+  /** edicao anterior com votacao aberta (lista da Home) */
+  openVotingEdition?: { id: string; dateTime: string } | null;
   activeEditionId?: string;
   isLatestEdition?: boolean;
   organizer: {

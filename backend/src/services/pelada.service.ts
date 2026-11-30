@@ -1212,7 +1212,22 @@ export class PeladaService {
     });
 
     const deduplicated = this.deduplicateBySeries(peladas);
-    return deduplicated.map((p) => this.formatPelada(p, userId));
+    return deduplicated.map((p) => {
+      const formatted: any = this.formatPelada(p, userId);
+      // a edicao anterior pode ter saido da lista com a votacao ainda aberta
+      const sId = p.seriesId || p.id;
+      const pending = peladas
+        .filter(
+          (e: any) =>
+            e.id !== p.id &&
+            (e.seriesId || e.id) === sId &&
+            e.status === 'FINISHED' &&
+            this.parseTeamsEnvelope(e).votingStatus === 'OPEN'
+        )
+        .sort((a: any, b: any) => new Date(b.dateTime).getTime() - new Date(a.dateTime).getTime())[0];
+      formatted.openVotingEdition = pending ? { id: pending.id, dateTime: pending.dateTime.toISOString() } : null;
+      return formatted;
+    });
   }
 
   async explore(
@@ -1329,14 +1344,19 @@ export class PeladaService {
           ...pl,
           displayName: pl.user?.name || pl.guestName || 'Jogador',
         }));
-        const mvpRanking = this.buildVoteRanking(pPlayers, 'votedMvpForId');
-        const topMvp = mvpRanking.length > 0 ? mvpRanking[0] : null;
+        // MVP so aparece depois de fechar a votacao, e so conta voto em quem foi
+        const pool = new Set(votingPool(pPlayers).map((x: any) => x.id));
+        const mvpRanking = this.buildVoteRanking(pPlayers, 'votedMvpForId').filter((e) => pool.has(e.playerId));
+        const votingClosed = env.votingStatus === 'CLOSED';
+        const topMvp = votingClosed && mvpRanking.length > 0 ? mvpRanking[0] : null;
 
         return {
           id: p.id,
           title: p.title,
           dateTime: p.dateTime.toISOString(),
+          durationHours: p.durationHours,
           status: p.status,
+          votingStatus: env.votingStatus,
           inviteCode: p.inviteCode,
           matchesCount: matches.length,
           matches,
@@ -1364,6 +1384,10 @@ export class PeladaService {
       seriesId,
       pastEditionsCount: pastEditions.length,
       pastEditions,
+      /** edicoes anteriores encerradas com a votacao ainda aberta */
+      openVotingEditions: pastEditions
+        .filter((e) => e.status === 'FINISHED' && e.votingStatus === 'OPEN')
+        .map((e) => ({ id: e.id, dateTime: e.dateTime })),
       activeEditionId: activeUpcoming ? activeUpcoming.id : pelada.id,
       isLatestEdition: activeUpcoming ? activeUpcoming.id === pelada.id : true,
     };

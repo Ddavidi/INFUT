@@ -520,6 +520,30 @@ export function FeedScreen({ navigation }: Props) {
       <View style={[styles.page, { maxWidth: containerMaxWidth }]}>
         {header}
         {codeEntry}
+        {peladas
+          .filter((p) => p.openVotingEdition)
+          .map((p) => {
+            const d = new Date(p.openVotingEdition!.dateTime);
+            const day = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+            return (
+              <TouchableOpacity
+                key={`vote-${p.openVotingEdition!.id}`}
+                style={styles.voteBanner}
+                onPress={() => navigation.navigate('PostGame', { peladaId: p.openVotingEdition!.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`Votação da ${p.title} de ${day} aberta. Votar`}
+              >
+                <Ionicons name="trophy" size={18} color={colors.gold} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.voteBannerTitle} numberOfLines={1}>
+                    {p.title}
+                  </Text>
+                  <Text style={styles.voteBannerText}>Votação de {day} aberta: MVP e Seleção da semana</Text>
+                </View>
+                <Text style={styles.voteBannerCta}>Votar</Text>
+              </TouchableOpacity>
+            );
+          })}
 
         {loading && peladas.length === 0 ? (
           <View style={styles.loadingCard}>
@@ -601,6 +625,19 @@ const styles = themed(() =>
     },
     createBtnText: { color: colors.textInverse, fontWeight: '700', fontSize: fonts.sizes.md - 1 },
 
+    voteBanner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm + 2,
+      padding: spacing.md,
+      borderRadius: borderRadius.lg,
+      borderWidth: 1,
+      borderColor: colors.gold,
+      backgroundColor: colors.goldSoft,
+    },
+    voteBannerTitle: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.sm + 1 },
+    voteBannerText: { color: colors.textSecondary, fontSize: fonts.sizes.xs + 1, marginTop: 2 },
+    voteBannerCta: { color: colors.gold, fontWeight: '800', fontSize: fonts.sizes.sm + 1 },
     joinBar: {
       flexDirection: 'row',
       alignItems: 'center',
