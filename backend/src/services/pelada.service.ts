@@ -661,8 +661,7 @@ export class PeladaService {
           ownGoals: p.ownGoals || 0,
           mvpVotes: mvpVotesById[p.id] || 0,
         })),
-        lineupSize,
-        lineupFormation(lineupSize)[0]
+        lineupSize
       );
     }
     // quem ainda nao votou (so o nome; o voto continua secreto)
@@ -836,8 +835,6 @@ export class PeladaService {
           ownGoals: 0,
           wins: 0,
           mvps: 0,
-          lineupGkVotes: 0,
-          lineupDefVotes: 0,
         } as StatLine);
       map.set(key, line);
       return line;
@@ -858,21 +855,6 @@ export class PeladaService {
         line.ownGoals += p.ownGoals || 0;
         line.wins += p.wins || 0;
         if (mvpWinnerId && mvpWinnerId === p.id) line.mvps += 1;
-      }
-      // votos na selecao da pelada (gol e zaga), so depois de fechar
-      if (edition.status === 'FINISHED') {
-        for (const voter of edition.players || []) {
-          const v = parseLineupVote(voter.lineupVote);
-          if (!v) continue;
-          if (v.goalkeeperId && pool.has(v.goalkeeperId)) {
-            const target = (edition.players || []).find((x: any) => x.id === v.goalkeeperId);
-            if (target) ensure(target).lineupGkVotes! += 1;
-          }
-          for (const id of v.defenseIds || []) {
-            const target = pool.has(id) ? (edition.players || []).find((x: any) => x.id === id) : null;
-            if (target) ensure(target).lineupDefVotes! += 1;
-          }
-        }
       }
       // partidas com escalacao -> estatisticas de defesa (ids trocados pela chave do jogador)
       const matches = this.safeJsonParse<MatchRecord[]>(edition.matchesJson, []);
@@ -2714,7 +2696,7 @@ export class PeladaService {
   async voteLineup(
     peladaId: string,
     voterUserId: string,
-    input: { goalkeeperId: string; lineIds: string[]; defenseIds?: string[] }
+    input: { goalkeeperId: string; lineIds: string[] }
   ) {
     const pelada: any = await this.ensurePeladaExists(peladaId);
     if (pelada.status !== 'FINISHED') {
@@ -2761,10 +2743,9 @@ export class PeladaService {
       throw this.createHttpError('Só dá para escolher quem jogou esta pelada.', 400);
     }
 
-    const defenseIds = (input.defenseIds || []).filter((id) => lineIds.includes(id));
     await prisma.peladaPlayer.update({
       where: { id: voter.id },
-      data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds, defenseIds }) },
+      data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds }) },
     });
     return this.getById(peladaId, voterUserId);
   }

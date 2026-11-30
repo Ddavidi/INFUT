@@ -201,9 +201,6 @@ export interface StatLine {
   bestUnbeaten?: number;
   gkMatches?: number;
   gkCleanSheets?: number;
-  // votos na selecao da pelada
-  lineupGkVotes?: number;
-  lineupDefVotes?: number;
 }
 
 export type AwardKind =
@@ -212,9 +209,7 @@ export type AwardKind =
   | 'MVP'
   | 'MOST_WINS'
   | 'IRON_MAN'
-  | 'WALL'
-  | 'GOALKEEPER'
-  | 'SHERIFF';
+  | 'WALL';
 
 export interface SeasonAward {
   kind: AwardKind;
@@ -231,8 +226,6 @@ const AWARD_DEFS: { kind: AwardKind; title: string; unit: [string, string]; fiel
   { kind: 'MOST_WINS', title: 'Mais vitórias', unit: ['vitória', 'vitórias'], field: 'wins' },
   { kind: 'IRON_MAN', title: 'Presença de ferro', unit: ['jogo', 'jogos'], field: 'games' },
   { kind: 'WALL', title: 'Muralha', unit: ['jogo sem sofrer gol', 'jogos sem sofrer gol'], field: 'gkCleanSheets' },
-  { kind: 'GOALKEEPER', title: 'Paredão da temporada', unit: ['voto no gol', 'votos no gol'], field: 'lineupGkVotes' },
-  { kind: 'SHERIFF', title: 'Xerife da temporada', unit: ['voto na zaga', 'votos na zaga'], field: 'lineupDefVotes' },
 ];
 
 /** Premios da temporada: o maior em cada estatistica (empates dividem o premio). */
@@ -327,8 +320,6 @@ export function balanceBySkill<T>(
 export interface LineupVote {
   goalkeeperId: string | null;
   lineIds: string[];
-  /** quem foi escalado na linha de defesa (subconjunto de lineIds) */
-  defenseIds?: string[];
 }
 
 export interface LineupCandidate {
@@ -376,9 +367,6 @@ export function parseLineupVote(raw: string | null | undefined): LineupVote | nu
     return {
       goalkeeperId: typeof v.goalkeeperId === 'string' ? v.goalkeeperId : null,
       lineIds,
-      ...(Array.isArray(v.defenseIds)
-        ? { defenseIds: v.defenseIds.filter((x: unknown) => typeof x === 'string' && lineIds.includes(x)) }
-        : {}),
     };
   } catch {
     return null;
@@ -401,16 +389,10 @@ export function compareByStats(a: LineupCandidate, b: LineupCandidate): number {
  * Selecao da pelada: o goleiro mais votado no gol e os N mais votados na linha.
  * Empate de votos se resolve pelas estatisticas. So entra quem recebeu voto.
  */
-export function buildTeamOfTheDay(
-  votes: LineupVote[],
-  candidates: LineupCandidate[],
-  lineSize: number,
-  defenseSize = 0
-) {
+export function buildTeamOfTheDay(votes: LineupVote[], candidates: LineupCandidate[], lineSize: number) {
   const byId = new Map(candidates.map((c) => [c.id, c]));
   const gk = new Map<string, number>();
   const line = new Map<string, number>();
-  const defense = new Map<string, number>();
   let voters = 0;
   for (const v of votes) {
     let counted = false;
@@ -423,9 +405,6 @@ export function buildTeamOfTheDay(
       line.set(id, (line.get(id) || 0) + 1);
       counted = true;
     }
-    for (const id of new Set(v.defenseIds || [])) {
-      if (byId.has(id) && id !== v.goalkeeperId) defense.set(id, (defense.get(id) || 0) + 1);
-    }
     if (counted) voters++;
   }
   const rank = (map: Map<string, number>, exclude: Set<string>) =>
@@ -437,20 +416,9 @@ export function buildTeamOfTheDay(
   const goalkeeper: LineupPick | null = rank(gk, new Set())[0] || null;
   const lineup: LineupPick[] = rank(line, new Set(goalkeeper ? [goalkeeper.id] : [])).slice(0, lineupSizeFor(lineSize));
 
-  // Xerife do dia: mais votado na zaga (empate pelas estatisticas)
-  const sheriffRank = rank(defense, new Set(goalkeeper ? [goalkeeper.id] : []));
-  const sheriff = sheriffRank[0] ? { ...sheriffRank[0], votes: sheriffRank[0].votes } : null;
-
-  // Posicoes no campo (da defesa para o ataque): na zaga quem mais teve votos de zaga;
-  // no resto, os mais votados ficam mais a frente
-  const defVotes = (id: string) => defense.get(id) || 0;
-  const zaga = [...lineup]
-    .sort((a, b) => defVotes(b.id) - defVotes(a.id) || b.votes - a.votes || compareByStats(a, b))
-    .slice(0, Math.min(defenseSize, lineup.length))
-    .filter((p) => defVotes(p.id) > 0);
-  const resto = lineup.filter((p) => !zaga.includes(p)).sort((a, b) => a.votes - b.votes || compareByStats(b, a));
-  const lineBySlot = [...zaga, ...resto];
-  return { voters, goalkeeper, line: lineup, lineBySlot, sheriff };
+  // no campo (da defesa para o ataque), os mais votados ficam mais a frente
+  const lineBySlot = [...lineup].reverse();
+  return { voters, goalkeeper, line: lineup, lineBySlot };
 }
 
 // ---------------- Estatisticas de defesa (automaticas, a partir do placar) ----------------

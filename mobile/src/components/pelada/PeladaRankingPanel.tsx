@@ -16,8 +16,6 @@ export const AWARD_ICONS: Record<SeasonAwardKind, { icon: any; lib: 'ion' | 'mci
   MOST_WINS: { icon: 'medal', lib: 'ion' },
   IRON_MAN: { icon: 'shield-checkmark', lib: 'ion' },
   WALL: { icon: 'shield', lib: 'ion' },
-  GOALKEEPER: { icon: 'hand-back-right', lib: 'mci' },
-  SHERIFF: { icon: 'police-badge', lib: 'mci' },
 };
 
 type View_ = 'attack' | 'defense';
@@ -233,8 +231,6 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
               const isGk = (e.gkMatches || 0) * 2 >= (e.matches || 0) && (e.gkMatches || 0) > 0;
               const tags = [
                 isGk ? `gol · ${e.gkCleanSheets || 0} SG` : null,
-                e.lineupDefVotes ? `zaga ${e.lineupDefVotes}★` : null,
-                e.lineupGkVotes ? `gol ${e.lineupGkVotes}★` : null,
               ].filter(Boolean);
               return (
                 <View key={e.key} style={[styles.row, isMe && styles.rowMe]}>
@@ -276,7 +272,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             <View style={styles.footRow}>
               <Ionicons name="shield" size={11} color={colors.textMuted} />
               <Text style={styles.footText}>
-                SG sem sofrer gol · GS gols sofridos · +/- saldo com ele em campo · INV maior sequência sem perder · P partidas · ★ votos na seleção
+                SG sem sofrer gol · GS gols sofridos · +/- saldo com ele em campo · INV maior sequência sem perder · P partidas
               </Text>
             </View>
           </View>

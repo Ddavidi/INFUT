@@ -195,9 +195,6 @@ export interface PeladaRankingEntry {
   bestUnbeaten?: number;
   gkMatches?: number;
   gkCleanSheets?: number;
-  /** votos na selecao da pelada: no gol e na zaga */
-  lineupGkVotes?: number;
-  lineupDefVotes?: number;
 }
 
 export type SeasonAwardKind =
@@ -206,9 +203,7 @@ export type SeasonAwardKind =
   | 'MVP'
   | 'MOST_WINS'
   | 'IRON_MAN'
-  | 'WALL'
-  | 'GOALKEEPER'
-  | 'SHERIFF';
+  | 'WALL';
 
 export interface SeasonAward {
   kind: SeasonAwardKind;
@@ -473,7 +468,5 @@ export interface PeladaLineup {
     line: LineupPickResult[];
     /** linha na ordem do campo (defesa -> ataque) */
     lineBySlot?: LineupPickResult[];
-    /** mais votado na zaga */
-    sheriff?: LineupPickResult | null;
   } | null;
 }
