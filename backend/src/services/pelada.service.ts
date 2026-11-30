@@ -673,6 +673,28 @@ export class PeladaService {
         lineup: eligibleVoters.filter((p: any) => !parseLineupVote(p.lineupVote)).map(who),
       }
       : null;
+    // depois de fechar, os votos ficam abertos: em quem cada um votou para MVP e a selecao que montou
+    const byIdForBallot = new Map<string, any>(players.map((p: any) => [p.id, p]));
+    const ballotPerson = (id: string | null | undefined) => {
+      const t = id ? byIdForBallot.get(id) : null;
+      return t ? { id: t.id, name: t.displayName, photoUrl: t.user?.photoUrl || null } : null;
+    };
+    const ballots = isVotingClosed
+      ? players
+        .map((p: any) => {
+          const lv = parseLineupVote(p.lineupVote);
+          const mvp = ballotPerson(p.votedMvpForId);
+          if (!mvp && !lv) return null;
+          return {
+            voter: { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null },
+            mvp,
+            lineup: lv
+              ? { goalkeeper: ballotPerson(lv.goalkeeperId), line: lv.lineIds.map((id) => ballotPerson(id)) }
+              : null,
+          };
+        })
+        .filter(Boolean)
+      : null;
     for (const p of players) delete p.lineupVote;
     const goalkeeperRanking = isVotingClosed
       ? this.buildVoteRanking(players, 'votedGoalkeeperForId').filter((e) => poolIds.has(e.playerId))
@@ -739,6 +761,8 @@ export class PeladaService {
       /** ids de quem foi a pelada: so eles votam e recebem voto */
       votingCandidateIds: eligibleVoters.map((p: any) => p.id),
       pendingVoters,
+      /** votos de cada um (so depois de fechar a votacao) */
+      ballots,
       lineup: {
         size: lineupSize,
         formation: lineupFormation(lineupSize),

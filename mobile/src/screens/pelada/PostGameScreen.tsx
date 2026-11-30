@@ -38,6 +38,8 @@ import { SummaryCardModal } from '../../components/pelada/SummaryCardModal';
 import { LineupPitch } from '../../components/pelada/LineupPitch';
 import { LineupVoteModal } from '../../components/pelada/LineupVoteModal';
 import { NotVotedBadge, PendingVoters } from '../../components/pelada/PendingVoters';
+import { BallotsCard, VotingRevealModal } from '../../components/pelada/VotingResult';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { buildDaySummary } from '../../utils/daySummary';
 import { canMakeSummaryImage } from '../../utils/summaryCard';
 
@@ -55,6 +57,25 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [actionLoading, setActionLoading] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const [lineupOpen, setLineupOpen] = useState(false);
+  const [revealOpen, setRevealOpen] = useState(false);
+  const revealChecked = React.useRef<string | null>(null);
+
+  // quando a votacao fecha, mostra o resultado uma vez para cada pessoa
+  React.useEffect(() => {
+    if (!pelada || pelada.votingStatus !== 'CLOSED') return;
+    const hasResult = pelada.mvpRanking.length > 0 || Boolean(pelada.lineup?.teamOfTheDay);
+    if (!hasResult || revealChecked.current === pelada.id) return;
+    revealChecked.current = pelada.id;
+    const key = `@infut_reveal_${pelada.id}`;
+    AsyncStorage.getItem(key)
+      .then((seen) => {
+        if (!seen) {
+          setRevealOpen(true);
+          AsyncStorage.setItem(key, '1').catch(() => undefined);
+        }
+      })
+      .catch(() => undefined);
+  }, [pelada]);
   const [lineupSaving, setLineupSaving] = useState(false);
   const closeCard = useCallback(() => setCardOpen(false), []);
   // so recalcula ao abrir o card, para a previa nao piscar a cada sincronizacao
@@ -153,8 +174,7 @@ export function PostGameScreen({ navigation, route }: Props) {
         : `${votesCast} voto(s) já foram registrados. Ao encerrar, o vencedor do MVP será revelado para todos os participantes.`,
       () =>
         runAction(
-          () => updatePeladaVotingStatus(pelada.id, 'CLOSED'),
-          'Resultado oficial publicado.'
+          () => updatePeladaVotingStatus(pelada.id, 'CLOSED')
         ),
       'Encerrar e Revelar'
     );
@@ -556,6 +576,20 @@ export function PostGameScreen({ navigation, route }: Props) {
       )}
 
       {lineupCard}
+      {!isVotingOpen && pelada.ballots && pelada.ballots.length > 0 && lineup ? (
+        <BallotsCard ballots={pelada.ballots} formation={lineup.formation} />
+      ) : null}
+      {!isVotingOpen ? (
+        <VotingRevealModal
+          visible={revealOpen}
+          mvp={mvp ? { name: mvp.displayName, photoUrl: mvpPlayer?.user?.photoUrl || null, votes: mvp.votes } : null}
+          formation={lineup?.formation || [2, 1, 2]}
+          goalkeeper={team?.goalkeeper || null}
+          line={Array.from({ length: lineup?.size || 0 }, (_, i) => resultLine[i] || null)}
+          hasTeam={Boolean(team && (team.goalkeeper || team.line.length > 0))}
+          onClose={() => setRevealOpen(false)}
+        />
+      ) : null}
       <View style={styles.pgCard}>
         <View style={styles.pgHeadRow}>
           <Ionicons name="newspaper-outline" size={18} color={colors.textSecondary} />

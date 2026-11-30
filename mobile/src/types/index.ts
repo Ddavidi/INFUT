@@ -389,6 +389,8 @@ export interface Pelada {
   lineup?: PeladaLineup;
   /** quem foi a pelada: so eles votam e recebem voto */
   votingCandidateIds?: string[];
+  /** votos de cada um (so depois de fechar a votacao) */
+  ballots?: PeladaBallot[] | null;
   /** quem ainda nao votou (so o nome; o voto e secreto) */
   pendingVoters?: {
     mvp: { id: string; name: string; photoUrl: string | null }[];
@@ -469,4 +471,17 @@ export interface PeladaLineup {
     /** linha na ordem do campo (defesa -> ataque) */
     lineBySlot?: LineupPickResult[];
   } | null;
+}
+
+export interface BallotPerson {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+}
+
+/** Voto de uma pessoa (aberto depois de fechar a votacao) */
+export interface PeladaBallot {
+  voter: BallotPerson;
+  mvp: BallotPerson | null;
+  lineup: { goalkeeper: BallotPerson | null; line: (BallotPerson | null)[] } | null;
 }
