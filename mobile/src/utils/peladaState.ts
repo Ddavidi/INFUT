@@ -32,7 +32,7 @@ export function getNextAction(p: Pelada): NextAction {
       ? { kind: 'RESULT', label: 'Ver resultado' }
       : { kind: 'VOTE', label: 'Votar no MVP' };
   }
-  if (!p.myStatus) return { kind: 'RSVP', label: 'Confirmar presença' };
+  if (!p.myStatus || p.myStatus === 'INVITED') return { kind: 'RSVP', label: 'Confirmar presença' };
   if (
     p.myStatus === 'CONFIRMED' &&
     p.myPlayer?.paymentStatus === 'PENDING' &&
@@ -89,7 +89,7 @@ export function getRowChip(p: Pelada): StatusChip {
   }
   const pay = getMyPaymentChip(p);
   if (pay && p.myPlayer?.paymentStatus === 'PENDING') return { ...pay, label: 'Pix' };
-  if (!p.myStatus) return { label: 'Responder', color: colors.textSecondary, bg: colors.surfaceLight };
+  if (!p.myStatus || p.myStatus === 'INVITED') return { label: 'Responder', color: colors.textSecondary, bg: colors.surfaceLight };
   return getMyStatusChip(p).label.startsWith('Você vai')
     ? { label: 'Confirmado', color: colors.success, bg: colors.successSoft }
     : getMyStatusChip(p);
