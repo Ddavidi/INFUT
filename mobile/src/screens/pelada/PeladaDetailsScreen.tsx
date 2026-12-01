@@ -203,7 +203,10 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     }
   }
 
-  async function runAction(fn: () => Promise<Pelada>, successToast?: string) {
+  async function runAction(
+    fn: () => Promise<Pelada>,
+    successToast?: string
+  ): Promise<Pelada | null> {
     setActionLoading(true);
     try {
       const updated = await fn();
@@ -211,9 +214,11 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       if (successToast) {
         showMessage('Pronto!', successToast);
       }
+      return updated;
     } catch (error: any) {
       const msg = error.response?.data?.error || 'Nao foi possivel concluir a acao';
       showMessage('Erro', msg);
+      return null;
     } finally {
       setActionLoading(false);
     }
@@ -878,6 +883,50 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         </Text>
       </Text>
 
+      {pelada.maxMensalistas != null && pelada.maxMensalistas > 0 && (
+        <View style={styles.quotaSummaryBar}>
+          <View style={styles.quotaPill}>
+            <Ionicons name="shield-checkmark" size={13} color={colors.primary} />
+            <Text style={styles.quotaPillText}>
+              Mensalistas: {pelada.confirmedMensalistasCount ?? 0}/{pelada.maxMensalistas}
+            </Text>
+          </View>
+          {pelada.avulsoSlotsLimit != null && (
+            <View style={styles.quotaPill}>
+              <Ionicons name="people-outline" size={13} color={colors.textSecondary} />
+              <Text style={styles.quotaPillText}>
+                Avulsos: {pelada.confirmedAvulsosCount ?? 0}/{pelada.avulsoSlotsLimit}
+                {(pelada.declinedMensalistasCount ?? 0) > 0
+                  ? ` (+${pelada.declinedMensalistasCount} liber.)`
+                  : ''}
+              </Text>
+            </View>
+          )}
+        </View>
+      )}
+
+      {pelada.myStatus === 'WAITLIST' && (
+        <View style={styles.waitlistNoticeBanner}>
+          <Ionicons name="time-outline" size={16} color={colors.warning} />
+          <Text style={styles.waitlistNoticeText}>
+            Você está na{' '}
+            <Text style={{ fontWeight: '800', color: colors.warning }}>
+              Lista de Espera
+              {(() => {
+                const pos = waitlist.findIndex((p) => p.id === pelada.myPlayer?.id);
+                return pos >= 0 ? ` (#${pos + 1})` : '';
+              })()}
+            </Text>
+            .{' '}
+            {pelada.maxMensalistas &&
+            pelada.maxMensalistas > 0 &&
+            pelada.myPlayer?.memberType !== 'MENSALISTA'
+              ? 'As vagas para avulsos estão preenchidas (prioridade dos mensalistas). Uma nova vaga abrirá automaticamente se algum mensalista marcar "Não vou".'
+              : 'Todas as vagas de linha estão preenchidas. Você será promovido automaticamente assim que alguém desistir.'}
+          </Text>
+        </View>
+      )}
+
       {peladaStatus === 'OPEN' ? (
         <>
           <Text style={styles.deadlineNotice}>
@@ -892,14 +941,26 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                   key: 'line',
                   label: 'Linha',
                   selected: pelada.myStatus === 'CONFIRMED' && !pelada.myPlayer?.isGoalkeeper,
-                  onPress: () =>
-                    runAction(() =>
+                  onPress: async () => {
+                    const updated = await runAction(() =>
                       rsvpPelada(pelada.id, {
                         status: 'CONFIRMED',
                         isGoalkeeper: false,
                         ...(rsvpPosition ? { position: rsvpPosition } : {}),
                       })
-                    ),
+                    );
+                    if (updated && updated.myStatus === 'WAITLIST') {
+                      const isAvulsoBlockedByMensalistas =
+                        (updated.maxMensalistas ?? 0) > 0 &&
+                        updated.myPlayer?.memberType !== 'MENSALISTA';
+                      showMessage(
+                        'Você entrou na Lista de Espera',
+                        isAvulsoBlockedByMensalistas
+                          ? 'Todas as vagas para avulsos estão preenchidas no momento (as demais vagas são reservadas para mensalistas). Você subirá automaticamente caso algum mensalista marque "Não vou" ou abra uma vaga.'
+                          : 'Todas as vagas de linha estão preenchidas. Você será promovido automaticamente assim que abrir uma vaga.'
+                      );
+                    }
+                  },
                 },
                 {
                   key: 'gk',
@@ -2357,6 +2418,46 @@ const styles = themed(() => StyleSheet.create({
   },
   myStatusText: { color: colors.textSecondary, fontSize: fonts.sizes.sm, marginBottom: 4 },
   deadlineNotice: { color: colors.textMuted, fontSize: fonts.sizes.xs, marginBottom: spacing.md },
+  quotaSummaryBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs + 2,
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  quotaPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: borderRadius.full,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
+  quotaPillText: {
+    color: colors.textSecondary,
+    fontSize: fonts.sizes.xs,
+    fontWeight: '700',
+  },
+  waitlistNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs + 2,
+    backgroundColor: colors.warningSoft,
+    borderWidth: 1,
+    borderColor: colors.warning,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm + 2,
+    marginBottom: spacing.sm,
+  },
+  waitlistNoticeText: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: fonts.sizes.xs,
+    lineHeight: 18,
+  },
   positionPickerBlock: {
     marginBottom: spacing.md,
     width: '100%',

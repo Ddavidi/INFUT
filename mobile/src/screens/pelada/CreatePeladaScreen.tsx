@@ -51,6 +51,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
   const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
+  const [maxMensalistas, setMaxMensalistas] = useState('');
   const [playersPerTeam, setPlayersPerTeam] = useState('5');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
   const [pixKey, setPixKey] = useState('');
@@ -70,6 +71,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
     setWhatsappGroupUrl('');
     setPrices(EMPTY_PRICES);
     setMaxPlayers('');
+    setMaxMensalistas('');
     setPlayersPerTeam('5');
     setCancelDeadlineHours('4');
     setPixKey('');
@@ -110,6 +112,14 @@ export function CreatePeladaScreen({ navigation }: Props) {
       showMessage('Máximo de jogadores', 'O mínimo é 2 jogadores de linha.');
       return;
     }
+    const maxMens = parseIntOrNull(maxMensalistas) ?? 0;
+    if (max !== null && maxMens > max) {
+      showMessage(
+        'Vagas de mensalistas',
+        `A quantidade de mensalistas (${maxMens}) não pode ser maior que o máximo de linha (${max}).`
+      );
+      return;
+    }
 
     const parsedDuration = parseDurationHours(durationHours);
 
@@ -125,6 +135,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
         locationAddress: locationAddress.trim() || null,
         ...priceFieldsToPayload(prices),
         maxPlayers: max,
+        maxMensalistas: maxMens,
         playersPerTeam: perTeam,
         cancelDeadlineHours: Math.min(72, parseIntOrNull(cancelDeadlineHours) ?? 4),
         pixKey: pixKey.trim() || null,
@@ -258,11 +269,21 @@ export function CreatePeladaScreen({ navigation }: Props) {
         <View style={styles.halfInput}>
           <Input
             label="Max jogadores linha"
-            placeholder="14"
+            placeholder="22"
             mask="integer"
             maxLength={2}
             value={maxPlayers}
             onChangeText={setMaxPlayers}
+          />
+        </View>
+        <View style={styles.halfInput}>
+          <Input
+            label="Vagas p/ mensalistas"
+            placeholder="0 (sem reserva)"
+            mask="integer"
+            maxLength={2}
+            value={maxMensalistas}
+            onChangeText={setMaxMensalistas}
           />
         </View>
       </View>

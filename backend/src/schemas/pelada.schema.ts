@@ -14,6 +14,7 @@ export const createPeladaSchema = z.object({
   recurrenceDay: z.string().optional().nullable(),
   recurrenceDays: z.string().optional().nullable(),
   maxPlayers: z.number().int().min(2).optional().nullable(),
+  maxMensalistas: z.number().int().min(0).optional().nullable(),
   isPublic: z.boolean().optional().default(true),
   pixKey: z.string().optional().nullable(),
   goalkeepersExempt: z.boolean().optional().default(true),
@@ -67,6 +68,7 @@ export const updateGameConfigSchema = z.object({
   fixedTeamsCount: z.number().int().min(2).max(8).optional(),
   teamNames: z.array(z.string().min(1).max(60)).min(2).max(8).optional(),
   maxConsecutiveWins: z.number().int().min(0).max(20).optional(),
+  maxMensalistas: z.number().int().min(0).max(100).optional(),
   teamColors: z
     .record(z.string().min(1).max(60), z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor invalida').nullable())
     .optional(),
