@@ -1708,17 +1708,38 @@ export class PeladaService {
     const normalizedCode = inviteCode.trim().toUpperCase();
     const pelada = await prisma.pelada.findUnique({
       where: { inviteCode: normalizedCode },
-      select: { id: true },
+      select: { id: true, organizerId: true },
     });
 
     if (!pelada) {
       throw this.createHttpError('Codigo de convite nao encontrado', 404);
     }
 
-    return this.rsvp(pelada.id, userId, {
-      status: 'CONFIRMED',
-      isGoalkeeper: false,
+    const existing = await prisma.peladaPlayer.findUnique({
+      where: { peladaId_userId: { peladaId: pelada.id, userId } },
+      select: { id: true },
     });
+
+    if (!existing) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { position: true },
+      });
+
+      await prisma.peladaPlayer.create({
+        data: {
+          peladaId: pelada.id,
+          userId,
+          role: pelada.organizerId === userId ? 'ORGANIZER' : 'PLAYER',
+          status: 'INVITED',
+          isGoalkeeper: false,
+          position: user?.position ?? null,
+          paymentStatus: 'PENDING',
+        },
+      });
+    }
+
+    return this.getById(pelada.id, userId);
   }
 
   async rsvp(peladaId: string, userId: string, input: RsvpInput) {
@@ -3827,12 +3848,11 @@ export class PeladaService {
         return new Date(a.joinedAt).getTime() - new Date(b.joinedAt).getTime();
       });
 
-    // edicao nova: todo mundo comeca como "nao respondeu"; cada um confirma ou avisa que nao vai
+    // edicao nova: todo mundo comeca como "nao respondeu"; cada um confirma (linha/goleiro) ou avisa que nao vai
     const newPlayersData = registeredMembers.map((p) => {
-      const isGk = Boolean(p.isGoalkeeper);
       const nextStatus = 'INVITED';
 
-      const unitPrice = getPlayerUnitPrice(pelada, { isGoalkeeper: isGk, memberType: p.memberType });
+      const unitPrice = getPlayerUnitPrice(pelada, { isGoalkeeper: false, memberType: p.memberType });
       const paymentStatus =
         unitPrice <= 0
           ? 'EXEMPT'
@@ -3844,7 +3864,7 @@ export class PeladaService {
         userId: p.userId as string,
         role: p.userId === pelada.organizerId ? 'ORGANIZER' : p.role,
         status: nextStatus,
-        isGoalkeeper: isGk,
+        isGoalkeeper: false,
         position: p.position,
         paymentStatus,
         attendanceStatus: 'PENDING',
@@ -3977,8 +3997,9 @@ export class PeladaService {
             create: {
               userId: basePelada.organizerId,
               role: 'ORGANIZER',
-              status: 'CONFIRMED',
+              status: 'INVITED',
               isGoalkeeper: false,
+              memberType: 'MENSALISTA',
               position: organizerPosition,
               paymentStatus: isFree ? 'EXEMPT' : 'PAID',
             },
