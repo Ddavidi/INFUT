@@ -294,6 +294,13 @@ export function ManageMembersScreen({ navigation, route }: Props) {
     <>
       <Text style={styles.mmHint}>
         Toque em Mensalista/Avulso para trocar o tipo (muda o valor que a pessoa paga). Co-organizadores podem gerenciar a pelada com você.
+        {pelada.maxMensalistas != null && pelada.maxMensalistas > 0
+          ? `\nMensalistas: ${pelada.totalMensalistasCount ?? 0}/${pelada.maxMensalistas}${
+              pelada.avulsoSlotsLimit != null
+                ? ` • Vagas p/ avulsos: ${pelada.confirmedAvulsosCount ?? 0}/${pelada.avulsoSlotsLimit}`
+                : ''
+            }`
+          : ''}
       </Text>
 
       {/* Add Guest Card */}

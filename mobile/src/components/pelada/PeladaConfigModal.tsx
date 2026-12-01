@@ -96,6 +96,7 @@ export function PeladaConfigModal({
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
   const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
+  const [maxMensalistas, setMaxMensalistas] = useState('');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
   const [pixKey, setPixKey] = useState('');
   const [isPublic, setIsPublic] = useState(true);
@@ -139,6 +140,8 @@ export function PeladaConfigModal({
     setWhatsappGroupUrl(pelada.whatsappGroupUrl || '');
     setPrices(priceFieldsFromPelada(pelada));
     setMaxPlayers(pelada.maxPlayers != null ? String(pelada.maxPlayers) : '');
+    const initialMaxMens = pelada.maxMensalistas ?? cfg.maxMensalistas ?? 0;
+    setMaxMensalistas(initialMaxMens > 0 ? String(initialMaxMens) : '');
     setCancelDeadlineHours(String(pelada.cancelDeadlineHours ?? 4));
     setPixKey(pelada.pixKey || '');
     setIsPublic(pelada.isPublic);
@@ -273,6 +276,14 @@ export function PeladaConfigModal({
       showMessage('Máximo de jogadores', 'O mínimo é 2 jogadores de linha.');
       return;
     }
+    const maxMens = parseIntOrNull(maxMensalistas) ?? 0;
+    if (max !== null && maxMens > max) {
+      showMessage(
+        'Vagas de mensalistas',
+        `A quantidade de mensalistas (${maxMens}) não pode ser maior que o Máx. linha (${max}).`
+      );
+      return;
+    }
 
     const parsedDuration = parseDurationHours(durationHours);
 
@@ -287,6 +298,7 @@ export function PeladaConfigModal({
         whatsappGroupUrl: whatsappGroupUrl.trim() || null,
         ...priceFieldsToPayload(prices),
         maxPlayers: max,
+        maxMensalistas: maxMens,
         playersPerTeam: Math.max(1, Math.min(20, parseIntOrNull(playersPerTeam) ?? 5)),
         cancelDeadlineHours: Math.min(72, parseIntOrNull(cancelDeadlineHours) ?? 4),
         pixKey: pixKey.trim() || null,
@@ -786,9 +798,45 @@ export function PeladaConfigModal({
 
                 <View style={styles.row}>
                   <View style={styles.half}>
-                    <Input label="Máx. linha" mask="integer" maxLength={2} value={maxPlayers} onChangeText={setMaxPlayers} />
+                    <Input
+                      label="Máx. linha (total)"
+                      placeholder="Ex: 22"
+                      mask="integer"
+                      maxLength={2}
+                      value={maxPlayers}
+                      onChangeText={setMaxPlayers}
+                    />
+                  </View>
+                  <View style={styles.half}>
+                    <Input
+                      label="Vagas p/ mensalistas"
+                      placeholder="Ex: 18 (0 = livre)"
+                      mask="integer"
+                      maxLength={2}
+                      value={maxMensalistas}
+                      onChangeText={setMaxMensalistas}
+                    />
                   </View>
                 </View>
+
+                {(() => {
+                  const mp = parseIntOrNull(maxPlayers) ?? 0;
+                  const mm = parseIntOrNull(maxMensalistas) ?? 0;
+                  if (mm > 0) {
+                    const avulsosInit = mp > 0 ? Math.max(0, mp - mm) : null;
+                    return (
+                      <View style={styles.quotaHintBox}>
+                        <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+                        <Text style={styles.quotaHintText}>
+                          {avulsosInit !== null
+                            ? `Prioridade ativa: ${mm} vagas reservadas para mensalistas e ${avulsosInit} vaga${avulsosInit === 1 ? '' : 's'} inicial${avulsosInit === 1 ? '' : 'is'} para avulsos. Novas vagas de avulsos abrem automaticamente se um mensalista marcar "Não vou".`
+                            : `Limite de ${mm} mensalistas ativo. Defina "Máx. linha" para reservar as vagas automaticamente frente aos avulsos.`}
+                        </Text>
+                      </View>
+                    );
+                  }
+                  return null;
+                })()}
 
                 <View style={styles.row}>
                   <View style={styles.half}>
@@ -1120,5 +1168,23 @@ const styles = themed(() => StyleSheet.create({
     color: colors.info,
     fontSize: fonts.sizes.xs,
     fontWeight: '700',
+  },
+  quotaHintBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs + 2,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: borderRadius.md,
+    padding: spacing.sm + 2,
+    marginBottom: spacing.sm,
+  },
+  quotaHintText: {
+    flex: 1,
+    color: colors.textPrimary,
+    fontSize: fonts.sizes.xs,
+    lineHeight: 18,
+    fontWeight: '600',
   },
 }));
