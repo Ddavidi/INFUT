@@ -166,14 +166,14 @@ export function ExploreScreen({ navigation }: Props) {
           }
           renderItem={({ item, index }) => {
             const vagasLabel = item.maxPlayers
-              ? `${item.confirmedFieldCount}/${item.maxPlayers} vagas`
+              ? `${item.confirmedCount}/${item.maxPlayers} vagas`
               : `${item.confirmedCount} confirmados`;
             const occupancyPct =
               item.maxPlayers && item.maxPlayers > 0
-                ? Math.min(100, Math.round((item.confirmedFieldCount / item.maxPlayers) * 100))
+                ? Math.min(100, Math.round((item.confirmedCount / item.maxPlayers) * 100))
                 : null;
 
-            const spotsLeft = item.maxPlayers ? Math.max(0, item.maxPlayers - item.confirmedFieldCount) : null;
+            const spotsLeft = item.maxPlayers ? Math.max(0, item.maxPlayers - item.confirmedCount) : null;
             return (
               <FadeInView
                 delay={Math.min(index * 45, 220)}

@@ -64,6 +64,7 @@ export interface PeladaGameConfig {
   teamNames: string[];
   maxConsecutiveWins?: number;
   maxMensalistas?: number;
+  mensalistasLimitMode?: 'AUTO' | 'MANUAL';
   /** Escudo/foto de cada time, por nome do time (data URL ou http). */
   teamPhotos?: Record<string, string>;
   /** Cor de cada time (#RRGGBB), por nome do time. */
@@ -432,6 +433,7 @@ export class PeladaService {
       teamNames: ['Time Amarelo', 'Time Azul', 'Time Vermelho'],
       maxConsecutiveWins: 0,
       maxMensalistas: 0,
+      mensalistasLimitMode: 'MANUAL',
     };
   }
 
@@ -518,6 +520,8 @@ export class PeladaService {
           typeof parsedConfig.maxMensalistas === 'number' && parsedConfig.maxMensalistas >= 0
             ? parsedConfig.maxMensalistas
             : defaultConfig.maxMensalistas || 0,
+        mensalistasLimitMode:
+          parsedConfig.mensalistasLimitMode === 'AUTO' ? 'AUTO' : 'MANUAL',
         teamPhotos:
           parsedConfig.teamPhotos && typeof parsedConfig.teamPhotos === 'object'
             ? parsedConfig.teamPhotos
@@ -759,11 +763,13 @@ export class PeladaService {
         envelope.lastMatchUndo && envelope.lastMatchUndo.afterKey === this.envelopeStateKey(envelope)
       ),
       gameConfig: envelope.config,
-      maxMensalistas: slotMetrics.maxMensalistas,
-      confirmedMensalistasCount: slotMetrics.confirmedMensalistasField,
-      confirmedAvulsosCount: slotMetrics.confirmedAvulsosField,
-      declinedMensalistasCount: slotMetrics.declinedMensalistasField,
-      totalMensalistasCount: slotMetrics.totalMensalistasField,
+      mensalistasLimitMode: slotMetrics.mensalistasLimitMode,
+      maxMensalistas: slotMetrics.effectiveMaxMensalistas,
+      configuredMaxMensalistas: slotMetrics.configuredMaxMensalistas,
+      confirmedMensalistasCount: slotMetrics.confirmedMensalistasCount,
+      confirmedAvulsosCount: slotMetrics.confirmedAvulsosCount,
+      declinedMensalistasCount: slotMetrics.declinedMensalistasCount,
+      totalMensalistasCount: slotMetrics.totalMensalistasCount,
       reservedMensalistasSlots: slotMetrics.reservedMensalistasSlots,
       avulsoSlotsLimit: slotMetrics.avulsoSlotsLimit,
       votingStatus: envelope.votingStatus,
@@ -1186,48 +1192,59 @@ export class PeladaService {
       typeof pelada.maxPlayers === 'number' && pelada.maxPlayers > 0
         ? pelada.maxPlayers
         : null;
-    const rawMaxMensalistas = Math.max(0, envelope.config.maxMensalistas || 0);
-    const maxMensalistas =
-      maxPlayers !== null ? Math.min(rawMaxMensalistas, maxPlayers) : rawMaxMensalistas;
+    const mensalistasLimitMode: 'AUTO' | 'MANUAL' =
+      envelope.config.mensalistasLimitMode === 'AUTO' ? 'AUTO' : 'MANUAL';
+    const configuredMaxMensalistas = Math.max(0, envelope.config.maxMensalistas || 0);
+
+    // Total de mensalistas cadastrados na pelada (sempre usa a lista completa para calcular a cota)
+    const totalMensalistasCount = players.filter(
+      (p) => p.memberType === 'MENSALISTA'
+    ).length;
+
+    const effectiveMaxMensalistas =
+      mensalistasLimitMode === 'AUTO'
+        ? totalMensalistasCount
+        : configuredMaxMensalistas;
 
     const relevant = excludeUserId
       ? players.filter((p) => p.userId !== excludeUserId)
       : players;
 
-    const fieldPlayers = relevant.filter((p) => !p.isGoalkeeper);
-    const confirmedField = fieldPlayers.filter((p) => p.status === 'CONFIRMED');
-    const confirmedMensalistasField = confirmedField.filter(
+    const confirmedAll = relevant.filter((p) => p.status === 'CONFIRMED');
+    const confirmedMensalistasCount = confirmedAll.filter(
       (p) => p.memberType === 'MENSALISTA'
     ).length;
-    const confirmedAvulsosField = confirmedField.filter(
+    const confirmedAvulsosCount = confirmedAll.filter(
       (p) => p.memberType !== 'MENSALISTA'
     ).length;
-    const declinedMensalistasField = fieldPlayers.filter(
+    const declinedMensalistasCount = relevant.filter(
       (p) => p.status === 'DECLINED' && p.memberType === 'MENSALISTA'
-    ).length;
-    const totalMensalistasField = fieldPlayers.filter(
-      (p) => p.memberType === 'MENSALISTA'
     ).length;
 
     const reservedMensalistasSlots =
-      maxMensalistas > 0
-        ? Math.max(
-            confirmedMensalistasField,
-            Math.max(0, maxMensalistas - declinedMensalistasField)
+      effectiveMaxMensalistas > 0
+        ? Math.min(
+            maxPlayers ?? Number.MAX_SAFE_INTEGER,
+            Math.max(
+              confirmedMensalistasCount,
+              Math.max(0, effectiveMaxMensalistas - declinedMensalistasCount)
+            )
           )
-        : confirmedMensalistasField;
+        : confirmedMensalistasCount;
 
     const avulsoSlotsLimit =
       maxPlayers !== null ? Math.max(0, maxPlayers - reservedMensalistasSlots) : null;
 
     return {
       maxPlayers,
-      maxMensalistas,
-      confirmedFieldCount: confirmedField.length,
-      confirmedMensalistasField,
-      confirmedAvulsosField,
-      declinedMensalistasField,
-      totalMensalistasField,
+      mensalistasLimitMode,
+      configuredMaxMensalistas,
+      effectiveMaxMensalistas,
+      confirmedTotalCount: confirmedAll.length,
+      confirmedMensalistasCount,
+      confirmedAvulsosCount,
+      declinedMensalistasCount,
+      totalMensalistasCount,
       reservedMensalistasSlots,
       avulsoSlotsLimit,
     };
@@ -1244,29 +1261,28 @@ export class PeladaService {
     });
     if (!pelada) return;
 
-    const waitlistFieldPlayers = pelada.players.filter(
-      (p) => p.status === 'WAITLIST' && !p.isGoalkeeper
-    );
-    if (waitlistFieldPlayers.length === 0) return;
+    const waitlistPlayers = pelada.players.filter((p) => p.status === 'WAITLIST');
+    if (waitlistPlayers.length === 0) return;
 
     const metrics = this.computeFieldSlotMetrics(pelada, pelada.players);
     const totalSlotsAvailable =
       metrics.maxPlayers !== null
-        ? Math.max(0, metrics.maxPlayers - metrics.confirmedFieldCount)
-        : waitlistFieldPlayers.length;
+        ? Math.max(0, metrics.maxPlayers - metrics.confirmedTotalCount)
+        : waitlistPlayers.length;
 
     if (totalSlotsAvailable <= 0) return;
 
-    const waitlistMensalistas = waitlistFieldPlayers.filter(
+    // Ordem de chegada (joinedAt asc): mensalistas tem prioridade sobre avulsos
+    const waitlistMensalistas = waitlistPlayers.filter(
       (p) => p.memberType === 'MENSALISTA'
     );
-    const waitlistAvulsos = waitlistFieldPlayers.filter(
+    const waitlistAvulsos = waitlistPlayers.filter(
       (p) => p.memberType !== 'MENSALISTA'
     );
 
-    const toPromote: typeof waitlistFieldPlayers = [];
+    const toPromote: typeof waitlistPlayers = [];
 
-    // 1. Mensalistas tem prioridade para qualquer vaga de linha disponivel
+    // 1. Mensalistas tem prioridade por ordem de confirmacao (joinedAt)
     const promotedMensalistas = waitlistMensalistas.slice(0, totalSlotsAvailable);
     toPromote.push(...promotedMensalistas);
 
@@ -1275,7 +1291,7 @@ export class PeladaService {
     if (remainingTotalSlots > 0 && waitlistAvulsos.length > 0) {
       const avulsoSlotsRemaining =
         metrics.avulsoSlotsLimit !== null
-          ? Math.max(0, metrics.avulsoSlotsLimit - metrics.confirmedAvulsosField)
+          ? Math.max(0, metrics.avulsoSlotsLimit - metrics.confirmedAvulsosCount)
           : remainingTotalSlots;
 
       const avulsosToPromoteCount = Math.min(remainingTotalSlots, avulsoSlotsRemaining);
@@ -1352,8 +1368,10 @@ export class PeladaService {
       typeof data.maxMensalistas === 'number' && data.maxMensalistas > 0
         ? data.maxMensalistas
         : 0;
+    const initialMensalistasMode: 'AUTO' | 'MANUAL' =
+      data.mensalistasLimitMode === 'AUTO' ? 'AUTO' : 'MANUAL';
     const initialTeamsJson =
-      initialMaxMensalistas > 0
+      initialMaxMensalistas > 0 || initialMensalistasMode === 'AUTO'
         ? JSON.stringify({
             version: 2,
             teams: [],
@@ -1363,6 +1381,7 @@ export class PeladaService {
             config: {
               ...this.getDefaultConfig({ playersPerTeam: data.playersPerTeam ?? 5 }),
               maxMensalistas: initialMaxMensalistas,
+              mensalistasLimitMode: initialMensalistasMode,
             },
             votingStatus: 'OPEN',
             liveMatch: null,
@@ -1622,16 +1641,22 @@ export class PeladaService {
   async update(peladaId: string, userId: string, data: UpdatePeladaInput) {
     const pelada = await this.ensureOrganizer(peladaId, userId);
 
-    const { maxMensalistas, ...restData } = data;
+    const { maxMensalistas, mensalistasLimitMode, ...restData } = data;
     const updateData: any = { ...restData };
     if (restData.dateTime) {
       updateData.dateTime = new Date(restData.dateTime);
     }
 
-    if (maxMensalistas !== undefined) {
+    if (maxMensalistas !== undefined || mensalistasLimitMode !== undefined) {
       const envelope = this.parseTeamsEnvelope(pelada);
-      envelope.config.maxMensalistas =
-        maxMensalistas !== null && maxMensalistas > 0 ? maxMensalistas : 0;
+      if (maxMensalistas !== undefined) {
+        envelope.config.maxMensalistas =
+          maxMensalistas !== null && maxMensalistas > 0 ? maxMensalistas : 0;
+      }
+      if (mensalistasLimitMode !== undefined) {
+        envelope.config.mensalistasLimitMode =
+          mensalistasLimitMode === 'AUTO' ? 'AUTO' : 'MANUAL';
+      }
       updateData.teamsJson = JSON.stringify(envelope);
     }
 
@@ -1759,16 +1784,16 @@ export class PeladaService {
     const metrics = this.computeFieldSlotMetrics(pelada, pelada.players, userId);
 
     let finalStatus = 'CONFIRMED';
-    if (!isOwner && !isGoalkeeper && metrics.maxPlayers !== null) {
+    if (!isOwner && metrics.maxPlayers !== null) {
       if (isMensalista) {
-        if (metrics.confirmedFieldCount >= metrics.maxPlayers) {
+        if (metrics.confirmedTotalCount >= metrics.maxPlayers) {
           finalStatus = 'WAITLIST';
         }
       } else {
         const avulsoLimitReached =
           metrics.avulsoSlotsLimit !== null &&
-          metrics.confirmedAvulsosField >= metrics.avulsoSlotsLimit;
-        if (metrics.confirmedFieldCount >= metrics.maxPlayers || avulsoLimitReached) {
+          metrics.confirmedAvulsosCount >= metrics.avulsoSlotsLimit;
+        if (metrics.confirmedTotalCount >= metrics.maxPlayers || avulsoLimitReached) {
           finalStatus = 'WAITLIST';
         }
       }
@@ -1821,12 +1846,11 @@ export class PeladaService {
     const metrics = this.computeFieldSlotMetrics(pelada, pelada.players);
     const avulsoLimitReached =
       metrics.avulsoSlotsLimit !== null &&
-      metrics.confirmedAvulsosField >= metrics.avulsoSlotsLimit;
+      metrics.confirmedAvulsosCount >= metrics.avulsoSlotsLimit;
 
     const status =
-      !isGoalkeeper &&
       metrics.maxPlayers !== null &&
-      (metrics.confirmedFieldCount >= metrics.maxPlayers || avulsoLimitReached)
+      (metrics.confirmedTotalCount >= metrics.maxPlayers || avulsoLimitReached)
         ? 'WAITLIST'
         : 'CONFIRMED';
 
@@ -2046,6 +2070,9 @@ export class PeladaService {
       ...(input.maxMensalistas !== undefined && {
         maxMensalistas: input.maxMensalistas,
       }),
+      ...(input.mensalistasLimitMode !== undefined && {
+        mensalistasLimitMode: input.mensalistasLimitMode,
+      }),
       ...(input.automation !== undefined && {
         automation: normalizeAutomation({ ...envelope.config.automation, ...input.automation }),
       }),
@@ -2089,7 +2116,7 @@ export class PeladaService {
       },
     });
 
-    if (input.maxMensalistas !== undefined) {
+    if (input.maxMensalistas !== undefined || input.mensalistasLimitMode !== undefined) {
       await this.promoteFromWaitlistIfPossible(peladaId);
     }
 
@@ -2141,20 +2168,17 @@ export class PeladaService {
       throw this.createHttpError('Convidados avulsos nao podem ser definidos como mensalistas', 400);
     }
 
-    if (
-      data.memberType === 'MENSALISTA' &&
-      record.memberType !== 'MENSALISTA' &&
-      !record.isGoalkeeper
-    ) {
+    if (data.memberType === 'MENSALISTA' && record.memberType !== 'MENSALISTA') {
       const envelope = this.parseTeamsEnvelope(pelada);
+      const isManualMode = envelope.config.mensalistasLimitMode !== 'AUTO';
       const maxMensalistas = Math.max(0, envelope.config.maxMensalistas || 0);
-      if (maxMensalistas > 0) {
+      if (isManualMode && maxMensalistas > 0) {
         const currentMensalistasCount = pelada.players.filter(
-          (p) => !p.isGoalkeeper && p.memberType === 'MENSALISTA' && p.id !== playerRecordId
+          (p) => p.memberType === 'MENSALISTA' && p.id !== playerRecordId
         ).length;
         if (currentMensalistasCount >= maxMensalistas) {
           throw this.createHttpError(
-            `Limite de ${maxMensalistas} mensalistas atingido. Aumente o limite nas configuracoes ou altere outro mensalista para avulso.`,
+            `Limite de ${maxMensalistas} mensalistas atingido. Aumente o limite nas configuracoes, mude para o modo automatico ou altere outro mensalista para avulso.`,
             400
           );
         }

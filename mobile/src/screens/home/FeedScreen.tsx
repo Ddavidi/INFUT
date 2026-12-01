@@ -67,8 +67,8 @@ function FeaturedCard({
   const statusChip = getMyStatusChip(pelada);
   const payChip = getMyPaymentChip(pelada);
   const max = pelada.maxPlayers || 0;
-  const pct = max > 0 ? Math.min(100, Math.round((pelada.confirmedFieldCount / max) * 100)) : null;
-  const spotsLeft = max > 0 ? Math.max(0, max - pelada.confirmedFieldCount) : null;
+  const pct = max > 0 ? Math.min(100, Math.round((pelada.confirmedCount / max) * 100)) : null;
+  const spotsLeft = max > 0 ? Math.max(0, max - pelada.confirmedCount) : null;
   const label = isLive
     ? 'Acontecendo agora'
     : pelada.status === 'FINISHED'
@@ -112,7 +112,7 @@ function FeaturedCard({
               <Text style={styles.metaKey}>Lista</Text>
               <View style={styles.listMeter}>
                 <Text style={styles.listCount}>
-                  {pelada.confirmedFieldCount}/{max}
+                  {pelada.confirmedCount}/{max}
                 </Text>
                 <View style={styles.meterTrack}>
                   <View

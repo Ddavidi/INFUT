@@ -245,7 +245,7 @@ export function LoginScreen({ navigation }: Props) {
                   <Text style={styles.modalInfo}>
                     👥 Vagas:{' '}
                     {previewPelada.maxPlayers
-                      ? `${previewPelada.confirmedFieldCount}/${previewPelada.maxPlayers} linha`
+                      ? `${previewPelada.confirmedCount}/${previewPelada.maxPlayers} confirmados`
                       : `${previewPelada.confirmedCount} confirmados`}
                   </Text>
                 </View>

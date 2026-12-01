@@ -51,6 +51,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
   const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
+  const [mensalistasLimitMode, setMensalistasLimitMode] = useState<'AUTO' | 'MANUAL'>('MANUAL');
   const [maxMensalistas, setMaxMensalistas] = useState('');
   const [playersPerTeam, setPlayersPerTeam] = useState('5');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
@@ -71,6 +72,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
     setWhatsappGroupUrl('');
     setPrices(EMPTY_PRICES);
     setMaxPlayers('');
+    setMensalistasLimitMode('MANUAL');
     setMaxMensalistas('');
     setPlayersPerTeam('5');
     setCancelDeadlineHours('4');
@@ -109,17 +111,10 @@ export function CreatePeladaScreen({ navigation }: Props) {
     }
     const max = parseIntOrNull(maxPlayers);
     if (max !== null && max < 2) {
-      showMessage('Máximo de jogadores', 'O mínimo é 2 jogadores de linha.');
+      showMessage('Total de vagas', 'O mínimo é 2 pessoas na pelada.');
       return;
     }
     const maxMens = parseIntOrNull(maxMensalistas) ?? 0;
-    if (max !== null && maxMens > max) {
-      showMessage(
-        'Vagas de mensalistas',
-        `A quantidade de mensalistas (${maxMens}) não pode ser maior que o máximo de linha (${max}).`
-      );
-      return;
-    }
 
     const parsedDuration = parseDurationHours(durationHours);
 
@@ -135,7 +130,8 @@ export function CreatePeladaScreen({ navigation }: Props) {
         locationAddress: locationAddress.trim() || null,
         ...priceFieldsToPayload(prices),
         maxPlayers: max,
-        maxMensalistas: maxMens,
+        maxMensalistas: mensalistasLimitMode === 'MANUAL' ? maxMens : 0,
+        mensalistasLimitMode,
         playersPerTeam: perTeam,
         cancelDeadlineHours: Math.min(72, parseIntOrNull(cancelDeadlineHours) ?? 4),
         pixKey: pixKey.trim() || null,
@@ -268,7 +264,7 @@ export function CreatePeladaScreen({ navigation }: Props) {
       <View style={styles.row}>
         <View style={styles.halfInput}>
           <Input
-            label="Max jogadores linha"
+            label="Total de vagas"
             placeholder="22"
             mask="integer"
             maxLength={2}
@@ -276,19 +272,6 @@ export function CreatePeladaScreen({ navigation }: Props) {
             onChangeText={setMaxPlayers}
           />
         </View>
-        <View style={styles.halfInput}>
-          <Input
-            label="Vagas p/ mensalistas"
-            placeholder="0 (sem reserva)"
-            mask="integer"
-            maxLength={2}
-            value={maxMensalistas}
-            onChangeText={setMaxMensalistas}
-          />
-        </View>
-      </View>
-
-      <View style={styles.row}>
         <View style={styles.halfInput}>
           <Input
             label="Linha por time"
@@ -299,6 +282,9 @@ export function CreatePeladaScreen({ navigation }: Props) {
             onChangeText={setPlayersPerTeam}
           />
         </View>
+      </View>
+
+      <View style={styles.row}>
         <View style={styles.halfInput}>
           <Input
             label="Prazo desist. (horas)"
@@ -309,6 +295,33 @@ export function CreatePeladaScreen({ navigation }: Props) {
             onChangeText={setCancelDeadlineHours}
           />
         </View>
+        {mensalistasLimitMode === 'MANUAL' && (
+          <View style={styles.halfInput}>
+            <Input
+              label="Vagas mensalistas"
+              placeholder="0 (sem reserva)"
+              mask="integer"
+              maxLength={2}
+              value={maxMensalistas}
+              onChangeText={setMaxMensalistas}
+            />
+          </View>
+        )}
+      </View>
+
+      <View style={styles.switchRow}>
+        <View style={{ flex: 1, paddingRight: spacing.sm }}>
+          <Text style={styles.switchLabel}>Mensalistas segue a lista do grupo</Text>
+          <Text style={styles.switchSubLabel}>
+            Reserva automaticamente 1 vaga por mensalista cadastrado (ao invés de um número fixo)
+          </Text>
+        </View>
+        <Switch
+          value={mensalistasLimitMode === 'AUTO'}
+          onValueChange={(v) => setMensalistasLimitMode(v ? 'AUTO' : 'MANUAL')}
+          trackColor={{ false: colors.border, true: colors.primaryDark }}
+          thumbColor={mensalistasLimitMode === 'AUTO' ? colors.primary : colors.textMuted}
+        />
       </View>
 
       <Input

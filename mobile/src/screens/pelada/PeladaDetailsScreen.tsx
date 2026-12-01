@@ -713,7 +713,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           <View
             style={[
               styles.whoMeterFill,
-              { width: `${Math.min(100, Math.round((confirmedLine.length / pelada.maxPlayers) * 100))}%` },
+              { width: `${Math.min(100, Math.round((allConfirmed.length / pelada.maxPlayers) * 100))}%` },
             ]}
           />
         </View>
@@ -745,7 +745,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
       )}
       {pelada.maxPlayers ? (
         <Text style={styles.whoSub}>
-          {Math.max(0, pelada.maxPlayers - confirmedLine.length)} vagas na linha de {pelada.maxPlayers}
+          {Math.max(0, pelada.maxPlayers - allConfirmed.length)} vagas restantes de {pelada.maxPlayers}
         </Text>
       ) : null}
     </View>
@@ -922,7 +922,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
             pelada.maxMensalistas > 0 &&
             pelada.myPlayer?.memberType !== 'MENSALISTA'
               ? 'As vagas para avulsos estão preenchidas (prioridade dos mensalistas). Uma nova vaga abrirá automaticamente se algum mensalista marcar "Não vou".'
-              : 'Todas as vagas de linha estão preenchidas. Você será promovido automaticamente assim que alguém desistir.'}
+              : 'Todas as vagas da pelada já foram preenchidas por ordem de confirmação. Você será promovido automaticamente assim que alguém desistir.'}
           </Text>
         </View>
       )}
@@ -957,7 +957,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                         'Você entrou na Lista de Espera',
                         isAvulsoBlockedByMensalistas
                           ? 'Todas as vagas para avulsos estão preenchidas no momento (as demais vagas são reservadas para mensalistas). Você subirá automaticamente caso algum mensalista marque "Não vou" ou abra uma vaga.'
-                          : 'Todas as vagas de linha estão preenchidas. Você será promovido automaticamente assim que abrir uma vaga.'
+                          : 'Todas as vagas da pelada já foram preenchidas por ordem de confirmação. Você será promovido automaticamente assim que abrir uma vaga.'
                       );
                     }
                   },
@@ -966,8 +966,22 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                   key: 'gk',
                   label: 'Goleiro',
                   selected: pelada.myStatus === 'CONFIRMED' && Boolean(pelada.myPlayer?.isGoalkeeper),
-                  onPress: () =>
-                    runAction(() => rsvpPelada(pelada.id, { status: 'CONFIRMED', isGoalkeeper: true })),
+                  onPress: async () => {
+                    const updated = await runAction(() =>
+                      rsvpPelada(pelada.id, { status: 'CONFIRMED', isGoalkeeper: true })
+                    );
+                    if (updated && updated.myStatus === 'WAITLIST') {
+                      const isAvulsoBlockedByMensalistas =
+                        (updated.maxMensalistas ?? 0) > 0 &&
+                        updated.myPlayer?.memberType !== 'MENSALISTA';
+                      showMessage(
+                        'Você entrou na Lista de Espera',
+                        isAvulsoBlockedByMensalistas
+                          ? 'Todas as vagas para avulsos estão preenchidas no momento (as demais vagas são reservadas para mensalistas). Você subirá automaticamente caso algum mensalista marque "Não vou" ou abra uma vaga.'
+                          : 'Todas as vagas da pelada já foram preenchidas por ordem de confirmação. Você será promovido automaticamente assim que abrir uma vaga.'
+                      );
+                    }
+                  },
                 },
                 {
                   key: 'no',
@@ -1058,10 +1072,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           <Text style={styles.sectionTitleNoMargin}>Confirmados na Linha</Text>
           <View style={styles.accordionRight}>
             <View style={styles.countTag}>
-              <Text style={styles.countTagText}>
-                {confirmedLine.length}
-                {pelada.maxPlayers ? `/${pelada.maxPlayers}` : ''}
-              </Text>
+              <Text style={styles.countTagText}>{confirmedLine.length}</Text>
             </View>
             <Text style={styles.accordionChevron}>{expandLineList ? '▴' : '▾'}</Text>
           </View>
