@@ -96,6 +96,7 @@ export function PeladaConfigModal({
   const [whatsappGroupUrl, setWhatsappGroupUrl] = useState('');
   const [prices, setPrices] = useState<PriceFieldsValue>(EMPTY_PRICES);
   const [maxPlayers, setMaxPlayers] = useState('');
+  const [mensalistasLimitMode, setMensalistasLimitMode] = useState<'AUTO' | 'MANUAL'>('MANUAL');
   const [maxMensalistas, setMaxMensalistas] = useState('');
   const [cancelDeadlineHours, setCancelDeadlineHours] = useState('4');
   const [pixKey, setPixKey] = useState('');
@@ -140,7 +141,12 @@ export function PeladaConfigModal({
     setWhatsappGroupUrl(pelada.whatsappGroupUrl || '');
     setPrices(priceFieldsFromPelada(pelada));
     setMaxPlayers(pelada.maxPlayers != null ? String(pelada.maxPlayers) : '');
-    const initialMaxMens = pelada.maxMensalistas ?? cfg.maxMensalistas ?? 0;
+    const initialMode: 'AUTO' | 'MANUAL' =
+      pelada.mensalistasLimitMode === 'AUTO' || cfg.mensalistasLimitMode === 'AUTO'
+        ? 'AUTO'
+        : 'MANUAL';
+    setMensalistasLimitMode(initialMode);
+    const initialMaxMens = pelada.configuredMaxMensalistas ?? cfg.maxMensalistas ?? 0;
     setMaxMensalistas(initialMaxMens > 0 ? String(initialMaxMens) : '');
     setCancelDeadlineHours(String(pelada.cancelDeadlineHours ?? 4));
     setPixKey(pelada.pixKey || '');
@@ -273,17 +279,10 @@ export function PeladaConfigModal({
     }
     const max = parseIntOrNull(maxPlayers);
     if (max !== null && max < 2) {
-      showMessage('Máximo de jogadores', 'O mínimo é 2 jogadores de linha.');
+      showMessage('Total de vagas', 'O mínimo é 2 pessoas na pelada.');
       return;
     }
     const maxMens = parseIntOrNull(maxMensalistas) ?? 0;
-    if (max !== null && maxMens > max) {
-      showMessage(
-        'Vagas de mensalistas',
-        `A quantidade de mensalistas (${maxMens}) não pode ser maior que o Máx. linha (${max}).`
-      );
-      return;
-    }
 
     const parsedDuration = parseDurationHours(durationHours);
 
@@ -298,7 +297,8 @@ export function PeladaConfigModal({
         whatsappGroupUrl: whatsappGroupUrl.trim() || null,
         ...priceFieldsToPayload(prices),
         maxPlayers: max,
-        maxMensalistas: maxMens,
+        maxMensalistas: mensalistasLimitMode === 'MANUAL' ? maxMens : 0,
+        mensalistasLimitMode,
         playersPerTeam: Math.max(1, Math.min(20, parseIntOrNull(playersPerTeam) ?? 5)),
         cancelDeadlineHours: Math.min(72, parseIntOrNull(cancelDeadlineHours) ?? 4),
         pixKey: pixKey.trim() || null,
@@ -799,7 +799,7 @@ export function PeladaConfigModal({
                 <View style={styles.row}>
                   <View style={styles.half}>
                     <Input
-                      label="Máx. linha (total)"
+                      label="Total de vagas"
                       placeholder="Ex: 22"
                       mask="integer"
                       maxLength={2}
@@ -809,38 +809,6 @@ export function PeladaConfigModal({
                   </View>
                   <View style={styles.half}>
                     <Input
-                      label="Vagas p/ mensalistas"
-                      placeholder="Ex: 18 (0 = livre)"
-                      mask="integer"
-                      maxLength={2}
-                      value={maxMensalistas}
-                      onChangeText={setMaxMensalistas}
-                    />
-                  </View>
-                </View>
-
-                {(() => {
-                  const mp = parseIntOrNull(maxPlayers) ?? 0;
-                  const mm = parseIntOrNull(maxMensalistas) ?? 0;
-                  if (mm > 0) {
-                    const avulsosInit = mp > 0 ? Math.max(0, mp - mm) : null;
-                    return (
-                      <View style={styles.quotaHintBox}>
-                        <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
-                        <Text style={styles.quotaHintText}>
-                          {avulsosInit !== null
-                            ? `Prioridade ativa: ${mm} vagas reservadas para mensalistas e ${avulsosInit} vaga${avulsosInit === 1 ? '' : 's'} inicial${avulsosInit === 1 ? '' : 'is'} para avulsos. Novas vagas de avulsos abrem automaticamente se um mensalista marcar "Não vou".`
-                            : `Limite de ${mm} mensalistas ativo. Defina "Máx. linha" para reservar as vagas automaticamente frente aos avulsos.`}
-                        </Text>
-                      </View>
-                    );
-                  }
-                  return null;
-                })()}
-
-                <View style={styles.row}>
-                  <View style={styles.half}>
-                    <Input
                       label="Prazo desist. (h)"
                       mask="integer"
                       maxLength={2}
@@ -848,6 +816,88 @@ export function PeladaConfigModal({
                       onChangeText={setCancelDeadlineHours}
                     />
                   </View>
+                </View>
+
+                <View style={styles.block}>
+                  <Text style={styles.blockTitle}>Reserva de vagas para mensalistas</Text>
+                  <Text style={styles.persistHint}>
+                    Escolha se a quantidade de mensalistas segue automaticamente a lista do grupo ou se você define um número fixo.
+                  </Text>
+                  <View style={styles.pillsRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.pillChip,
+                        mensalistasLimitMode === 'AUTO' && styles.pillChipActive,
+                      ]}
+                      onPress={() => setMensalistasLimitMode('AUTO')}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: mensalistasLimitMode === 'AUTO' }}
+                    >
+                      <Text
+                        style={[
+                          styles.pillText,
+                          mensalistasLimitMode === 'AUTO' && styles.pillTextActive,
+                        ]}
+                      >
+                        Seguir lista ({pelada.totalMensalistasCount ?? 0})
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.pillChip,
+                        mensalistasLimitMode === 'MANUAL' && styles.pillChipActive,
+                      ]}
+                      onPress={() => setMensalistasLimitMode('MANUAL')}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: mensalistasLimitMode === 'MANUAL' }}
+                    >
+                      <Text
+                        style={[
+                          styles.pillText,
+                          mensalistasLimitMode === 'MANUAL' && styles.pillTextActive,
+                        ]}
+                      >
+                        Definir manualmente
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {mensalistasLimitMode === 'MANUAL' && (
+                    <View style={{ marginTop: spacing.xs }}>
+                      <Input
+                        label="Quantidade de mensalistas"
+                        placeholder="Ex: 18 (0 = sem reserva)"
+                        mask="integer"
+                        maxLength={2}
+                        value={maxMensalistas}
+                        onChangeText={setMaxMensalistas}
+                      />
+                    </View>
+                  )}
+
+                  {(() => {
+                    const mp = parseIntOrNull(maxPlayers) ?? 0;
+                    const mm =
+                      mensalistasLimitMode === 'AUTO'
+                        ? pelada.totalMensalistasCount ?? 0
+                        : parseIntOrNull(maxMensalistas) ?? 0;
+                    if (mm > 0) {
+                      const avulsosInit = mp > 0 ? Math.max(0, mp - mm) : null;
+                      return (
+                        <View style={styles.quotaHintBox}>
+                          <Ionicons name="shield-checkmark-outline" size={16} color={colors.primary} />
+                          <Text style={styles.quotaHintText}>
+                            {avulsosInit !== null && avulsosInit === 0
+                              ? `Pelada com prioridade total para mensalistas (${mm} para ${mp} vagas). A ordem é por quem confirmar primeiro; excedentes vão para a lista de espera.`
+                              : avulsosInit !== null
+                              ? `Prioridade ativa: ${mm} vaga${mm === 1 ? '' : 's'} reservada${mm === 1 ? '' : 's'} para mensalistas e ${avulsosInit} vaga${avulsosInit === 1 ? '' : 's'} inicial${avulsosInit === 1 ? '' : 'is'} para avulsos. Novas vagas abrem se um mensalista marcar "Não vou".`
+                              : `Reserva de ${mm} mensalistas ativa. Defina "Total de vagas" para limitar automaticamente os avulsos.`}
+                          </Text>
+                        </View>
+                      );
+                    }
+                    return null;
+                  })()}
                 </View>
 
                 <Input

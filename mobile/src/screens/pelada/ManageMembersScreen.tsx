@@ -295,7 +295,9 @@ export function ManageMembersScreen({ navigation, route }: Props) {
       <Text style={styles.mmHint}>
         Toque em Mensalista/Avulso para trocar o tipo (muda o valor que a pessoa paga). Co-organizadores podem gerenciar a pelada com você.
         {pelada.maxMensalistas != null && pelada.maxMensalistas > 0
-          ? `\nMensalistas: ${pelada.totalMensalistasCount ?? 0}/${pelada.maxMensalistas}${
+          ? `\nMensalistas: ${pelada.totalMensalistasCount ?? 0}${
+              pelada.mensalistasLimitMode === 'AUTO' ? ' (segue a lista)' : `/${pelada.maxMensalistas}`
+            }${
               pelada.avulsoSlotsLimit != null
                 ? ` • Vagas p/ avulsos: ${pelada.confirmedAvulsosCount ?? 0}/${pelada.avulsoSlotsLimit}`
                 : ''
@@ -368,10 +370,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
         <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitleNoMargin}>Jogadores de Linha</Text>
           <View style={styles.countTag}>
-            <Text style={styles.countTagText}>
-              {confirmedLine.length}
-              {pelada.maxPlayers ? `/${pelada.maxPlayers}` : ''}
-            </Text>
+            <Text style={styles.countTagText}>{confirmedLine.length}</Text>
           </View>
         </View>
         {confirmedLine.length === 0 ? (

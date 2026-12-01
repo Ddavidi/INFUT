@@ -195,7 +195,7 @@ export function EditPeladaModal({ visible, pelada, onClose, onSaved }: EditPelad
                 <Input label="Valor (R$)" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
               </View>
               <View style={styles.half}>
-                <Input label="Máx. linha" value={maxPlayers} onChangeText={setMaxPlayers} keyboardType="number-pad" />
+                <Input label="Total de vagas" value={maxPlayers} onChangeText={setMaxPlayers} keyboardType="number-pad" />
               </View>
             </View>
 

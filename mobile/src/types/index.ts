@@ -80,6 +80,7 @@ export interface PeladaGameConfig {
   teamNames: string[];
   maxConsecutiveWins?: number;
   maxMensalistas?: number;
+  mensalistasLimitMode?: 'AUTO' | 'MANUAL';
   teamPhotos?: Record<string, string>;
   teamColors?: Record<string, string>;
   automation?: AutomationConfig;
@@ -388,7 +389,9 @@ export interface Pelada {
   /** da para desfazer a ultima partida encerrada (nada mudou depois) */
   canUndoLastMatch?: boolean;
   gameConfig?: PeladaGameConfig;
+  mensalistasLimitMode?: 'AUTO' | 'MANUAL';
   maxMensalistas?: number;
+  configuredMaxMensalistas?: number;
   confirmedMensalistasCount?: number;
   confirmedAvulsosCount?: number;
   declinedMensalistasCount?: number;
@@ -438,6 +441,7 @@ export interface CreatePeladaInput {
   recurrenceDays?: string | null;
   maxPlayers?: number | null;
   maxMensalistas?: number | null;
+  mensalistasLimitMode?: 'AUTO' | 'MANUAL';
   isPublic?: boolean;
   pixKey?: string | null;
   goalkeepersExempt?: boolean;
