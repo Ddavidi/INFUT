@@ -336,9 +336,20 @@ export function PostGameScreen({ navigation, route }: Props) {
 
   const photoOf = (playerId: string) => allConfirmed.find((p) => p.id === playerId)?.user?.photoUrl;
   const totalGoals = pelada.matches.reduce((n, m) => n + m.scoreA + m.scoreB, 0);
+  // lideres de cada destaque: em caso de empate, volta todo mundo que dividiu o topo
   const topBy = (key: 'goals' | 'assists' | 'wins') => {
-    const best = [...allConfirmed].sort((a, b) => (b[key] || 0) - (a[key] || 0))[0];
-    return best && (best[key] || 0) > 0 ? best : null;
+    const best = Math.max(0, ...allConfirmed.map((p) => p[key] || 0));
+    if (best <= 0) return [];
+    return allConfirmed
+      .filter((p) => (p[key] || 0) === best)
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  };
+  const firstName = (name: string) => name.split(' ')[0];
+  const joinNames = (list: { displayName: string }[]) => {
+    const names = list.map((p) => firstName(p.displayName));
+    if (names.length <= 1) return names[0] || '';
+    if (names.length <= 3) return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+    return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
   };
   const artilheiro = topBy('goals');
   const garcom = topBy('assists');
@@ -601,19 +612,41 @@ export function PostGameScreen({ navigation, route }: Props) {
         </View>
         <View style={styles.pgAwards}>
           {[
-            { label: 'Artilheiro', icon: 'football' as const, player: artilheiro, value: artilheiro ? `${artilheiro.goals} gols` : '' },
-            { label: 'Garçom', icon: 'hand-left-outline' as const, player: garcom, value: garcom ? `${garcom.assists} assist.` : '' },
-            { label: 'Mais vitórias', icon: 'trophy-outline' as const, player: vencedor, value: vencedor ? `${vencedor.wins} vitórias` : '' },
+            { label: 'Artilheiro', players: artilheiro, value: artilheiro[0] ? `${artilheiro[0].goals} gols` : '' },
+            { label: 'Garçom', players: garcom, value: garcom[0] ? `${garcom[0].assists} assist.` : '' },
+            { label: 'Mais vitórias', players: vencedor, value: vencedor[0] ? `${vencedor[0].wins} vitórias` : '' },
           ].map((a) => (
             <View key={a.label} style={styles.pgAward}>
-              <Text style={styles.pgAwardLabel}>{a.label}</Text>
-              {a.player ? (
+              <Text style={styles.pgAwardLabel}>
+                {a.label}
+                {a.players.length > 1 ? ' · empate' : ''}
+              </Text>
+              {a.players.length > 0 ? (
                 <>
-                  <Avatar name={a.player.displayName} photoUrl={a.player.user?.photoUrl} size={44} />
-                  <Text style={styles.pgAwardName} numberOfLines={1}>
-                    {a.player.displayName.split(' ')[0]}
+                  <View style={styles.pgAwardFaces}>
+                    {a.players.slice(0, 3).map((p, i) => (
+                      <View key={p.id} style={i > 0 ? styles.pgAwardFaceOverlap : undefined}>
+                        <Avatar
+                          name={p.displayName}
+                          photoUrl={p.user?.photoUrl}
+                          size={a.players.length > 1 ? 36 : 44}
+                          borderColor={colors.surface}
+                        />
+                      </View>
+                    ))}
+                    {a.players.length > 3 ? (
+                      <View style={[styles.pgAwardFaceOverlap, styles.pgAwardMore]}>
+                        <Text style={styles.pgAwardMoreText}>+{a.players.length - 3}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.pgAwardName, { textAlign: 'center' }]} numberOfLines={2}>
+                    {joinNames(a.players)}
                   </Text>
-                  <Text style={styles.pgMeta}>{a.value}</Text>
+                  <Text style={styles.pgMeta}>
+                    {a.value}
+                    {a.players.length > 1 ? ' cada' : ''}
+                  </Text>
                 </>
               ) : (
                 <Text style={styles.pgMeta}>—</Text>
@@ -1068,6 +1101,19 @@ const styles = themed(() => StyleSheet.create({
     backgroundColor: colors.surface,
   },
   pgAwardLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  pgAwardFaces: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  pgAwardFaceOverlap: { marginLeft: -10 },
+  pgAwardMore: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surfaceLight,
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  pgAwardMoreText: { color: colors.textPrimary, fontSize: 12, fontWeight: '800' },
   pgAwardName: { color: colors.textPrimary, fontSize: fonts.sizes.sm, fontWeight: '700' },
   pgScoreRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32 },
   pgScoreIdx: { width: 18, color: colors.textMuted, fontSize: fonts.sizes.xs, fontWeight: '700' },
