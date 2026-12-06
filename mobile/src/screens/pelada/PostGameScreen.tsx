@@ -96,7 +96,6 @@ export function PostGameScreen({ navigation, route }: Props) {
   // questionario de votacao: passo 1 escolhe o MVP (guardado aqui), passo 2 monta a selecao e envia tudo
   const [ballotMvpId, setBallotMvpId] = useState<string | null>(null);
   const [showAddVoter, setShowAddVoter] = useState(false);
-  const [newGuestName, setNewGuestName] = useState('');
   const [expandRankingList, setExpandRankingList] = useState(false);
   const [expandMatches, setExpandMatches] = useState(true);
   const [showAllStats, setShowAllStats] = useState(false);
@@ -1006,7 +1005,7 @@ export function PostGameScreen({ navigation, route }: Props) {
                   <Text style={styles.stepEyebrow}>SÓ O ORGANIZADOR</Text>
                   <Text style={styles.modalTitle}>Incluir na votação</Text>
                   <Text style={styles.statsLabel}>
-                    Quem jogou mas não estava na lista. A pessoa entra como presente: pode votar (se tiver conta) e receber voto.
+                    Membro do grupo que jogou mas não estava na lista. Ele entra como presente: pode votar e receber voto.
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -1018,31 +1017,7 @@ export function PostGameScreen({ navigation, route }: Props) {
                   <Ionicons name="close" size={18} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
-              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                <TextInput
-                  style={[styles.modalSearchInput, { flex: 1, marginBottom: 0 }]}
-                  placeholder="Nome de um convidado"
-                  placeholderTextColor={colors.textMuted}
-                  value={newGuestName}
-                  onChangeText={setNewGuestName}
-                  maxLength={40}
-                />
-                <TouchableOpacity
-                  style={[styles.voteBtn, { alignSelf: 'stretch', justifyContent: 'center' }]}
-                  disabled={actionLoading || newGuestName.trim().length < 2}
-                  onPress={() =>
-                    runAction(async () => {
-                      const updated = await addVotingParticipant(pelada.id, { guestName: newGuestName.trim() });
-                      setNewGuestName('');
-                      return updated;
-                    }, 'Convidado incluído na votação.')
-                  }
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.voteBtnText}>Incluir</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={[styles.pgMyVoteLabel, { marginTop: spacing.md }]}>Membros fora da votação</Text>
+              <Text style={[styles.pgMyVoteLabel, { marginTop: spacing.sm }]}>Membros fora da votação</Text>
               <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
                 {pelada.players.filter((p) => !eligibleForVoting.some((e) => e.id === p.id)).length === 0 ? (
                   <Text style={styles.emptyText}>Todos os membros já estão na votação.</Text>

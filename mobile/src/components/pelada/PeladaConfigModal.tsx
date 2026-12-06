@@ -554,7 +554,7 @@ export function PeladaConfigModal({
                   </View>
                   {drawMode === 'BALANCED' ? (
                     <Text style={styles.blockSubtitle}>
-                      Monta times com nível parecido usando gols, assistências, vitórias e MVPs nesta pelada. Dê estrelas aos jogadores em Membros para ajustar.
+                      Monta times com nível parecido usando gols, assistências, vitórias e MVPs nesta pelada.
                     </Text>
                   ) : null}
                 </View>

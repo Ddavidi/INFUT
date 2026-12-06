@@ -600,8 +600,8 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const manageItems: ActionSheetItem[] = [
     {
       key: 'members',
-      label: 'Membros e convidados',
-      description: 'Co-organizadores, mensalistas, convidados avulsos',
+      label: 'Membros do grupo',
+      description: 'Mensalistas e co-organizadores',
       icon: 'people-outline',
       onPress: () => navigation.navigate('ManageMembers', { peladaId: pelada.id }),
     },
