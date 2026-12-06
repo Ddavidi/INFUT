@@ -144,13 +144,13 @@ export function PeladaRankingPanel({ pelada, currentUserId, scopes = ['edition',
       <Text style={styles.subtitle}>
         {scope === 'edition'
           ? pelada.status === 'FINISHED' && pelada.votingStatus !== 'CLOSED'
-            ? 'Gols, assistências e vitórias desta pelada. O MVP aparece quando a votação encerrar, e só então ela entra no ranking geral do grupo.'
+            ? 'Gols, assistências e vitórias desta pelada. O MVP aparece quando a votação encerrar.'
             : 'Gols, assistências e vitórias desta pelada.'
           : scope === 'season'
             ? season
-              ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'edição com votação encerrada' : 'edições com votação encerrada'}.`
+              ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'pelada jogada' : 'peladas jogadas'}. Atualiza em tempo real; o MVP entra quando a votação encerra.`
               : 'Temporada por semestre.'
-            : `Somando todas as peladas do grupo${data ? ` (${data.editionsCount} com votação encerrada)` : ''}. Cada pelada entra aqui quando a votação do MVP encerra.`}
+            : `Somando todas as peladas do grupo${data ? ` (${data.editionsCount} jogadas)` : ''}. Gols, assistências e vitórias entram em tempo real; o MVP entra quando a votação encerra.`}
       </Text>
 
       <View style={styles.viewRow} accessibilityRole="tablist">
@@ -214,7 +214,7 @@ export function PeladaRankingPanel({ pelada, currentUserId, scopes = ['edition',
             ? 'Ainda não tem gols nem vitórias nesta edição.'
             : scope === 'season'
               ? 'Nenhuma pelada jogada nesta temporada ainda.'
-              : 'O ranking geral aparece quando a votação do MVP da primeira pelada encerrar.'}
+              : 'O ranking aparece assim que a primeira pelada começar.'}
         </Text>
       ) : view === 'defense' ? (
         defenseList.length === 0 ? (

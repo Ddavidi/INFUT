@@ -1121,10 +1121,8 @@ export class PeladaService {
         group.editions.push(e);
         bySeason.set(season.id, group);
       }
-      for (const { season, editions: all } of bySeason.values()) {
-        // so conta edicoes com a votacao do MVP encerrada
-        const list = all.filter((e) => this.isEditionCounted(e));
-        const played = list.length;
+      for (const { season, editions: list } of bySeason.values()) {
+        const played = list.filter((e) => e.status !== 'OPEN').length;
         if (played < 2) continue;
         for (const award of buildSeasonAwards(this.buildStatLines(list))) {
           if (!award.winners.some((w) => w.userId === userId)) continue;
@@ -3596,10 +3594,10 @@ export class PeladaService {
       if (!anyMember) throw this.createHttpError('Você não participa desta pelada', 403);
     }
 
-    // ranking geral e da temporada: so edicoes com a votacao do MVP encerrada.
-    // A edicao aberta aparece so na aba "Esta edicao" (e sem MVP ate fechar a votacao).
-    const countedEditions = editions.filter((e) => this.isEditionCounted(e));
-    const finishedCount = countedEditions.length;
+    // ranking geral e da temporada em tempo real: gols, assistencias e vitorias entram na hora
+    // (inclusive com a pelada ao vivo). So o MVP espera a votacao encerrar (buildStatLines).
+    const countedEditions = editions;
+    const finishedCount = editions.filter((e) => e.status !== 'OPEN').length;
     const thisEditionOnly = editions.filter((e) => e.id === peladaId);
     const editionEntries = this.buildStatLines(thisEditionOnly);
     const seriesEntries = this.buildStatLines(countedEditions);
@@ -3627,7 +3625,7 @@ export class PeladaService {
         label: selected.label,
         shortLabel: selected.shortLabel,
         inProgress: selected.end.getTime() > Date.now(),
-        editionsCount: seasonEditions.length,
+        editionsCount: seasonEditions.filter((e) => e.status !== 'OPEN').length,
         entries: seasonLines,
         awards: buildSeasonAwards(seasonLines),
       },

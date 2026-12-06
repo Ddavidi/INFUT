@@ -34,6 +34,7 @@ import {
   weekdayShort,
 } from '../../utils/peladaState';
 import { PulseDot } from '../../components/ui/Motion';
+import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'Group'>;
 type GroupTab = 'peladas' | 'ranking';
@@ -91,6 +92,21 @@ export function GroupScreen({ navigation, route }: Props) {
       load();
     }, [load])
   );
+
+  // tempo real: gol, presenca ou votacao na pelada da vez atualizam o grupo (e o ranking) sozinhos
+  const silentReload = useCallback(async () => {
+    try {
+      setPelada(await getPeladaById(peladaId));
+    } catch {
+      // tenta de novo no proximo ciclo
+    }
+  }, [peladaId]);
+  usePeladaLiveSync(peladaId, {
+    currentVersion: pelada?.syncVersion,
+    reload: silentReload,
+    intervalMs: pelada?.status === 'IN_PROGRESS' ? 2000 : 3000,
+    adaptive: pelada?.status !== 'IN_PROGRESS',
+  });
 
   if (loading && !pelada) {
     return (
