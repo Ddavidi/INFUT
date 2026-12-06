@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { AuthStack } from './AuthStack';
 import { MainTabs } from './MainTabs';
 import { PeladaDetailsScreen } from '../screens/pelada/PeladaDetailsScreen';
+import { GroupScreen } from '../screens/pelada/GroupScreen';
 import { ManageMembersScreen } from '../screens/pelada/ManageMembersScreen';
 import { LivePeladaScreen } from '../screens/pelada/LivePeladaScreen';
 import { PostGameScreen } from '../screens/pelada/PostGameScreen';
@@ -17,6 +18,8 @@ import { colors, themeState } from '../constants/theme';
 
 export type AppStackParamList = {
   MainTabs: undefined;
+  /** grupo (ex.: INFUT): qualquer edicao da serie serve, a tela abre a mais nova */
+  Group: { peladaId: string };
   PeladaDetails: { peladaId: string; quickRsvp?: boolean };
   ManageMembers: { peladaId: string };
   LivePelada: { peladaId: string; openConfigOnStart?: boolean };
@@ -56,6 +59,11 @@ function AuthenticatedStack() {
       }}
     >
       <AppStack.Screen name="MainTabs" component={MainTabs} />
+      <AppStack.Screen
+        name="Group"
+        component={GroupScreen}
+        options={{ animation: 'slide_from_right' }}
+      />
       <AppStack.Screen
         name="PeladaDetails"
         component={PeladaDetailsScreen}

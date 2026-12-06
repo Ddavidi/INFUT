@@ -1,4 +1,4 @@
-// Inicio — sua proxima pelada em destaque (com a acao do momento) e a lista das suas peladas
+// Inicio — seus grupos (ex.: INFUT) e o que voce precisa fazer agora. As peladas ficam dentro de cada grupo.
 import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
   View,
@@ -24,22 +24,17 @@ import { copyPixKey, copyPixPayload } from '../../utils/clipboard';
 import { buildPeladaPix } from '../../utils/pixBrCode';
 import {
   dayOfMonth,
-  getMyPaymentChip,
-  getMyStatusChip,
   getNextAction,
   getRowChip,
-  pickFeaturedPelada,
-  relativeDay,
   sortPeladasForList,
   StatusChip,
-  timeHHMM,
   weekdayShort,
 } from '../../utils/peladaState';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useAuth } from '../../hooks/useAuth';
 import { useUnreadNotifications } from '../../hooks/useUnreadNotifications';
 import { refreshWebPushSubscription, takePeladaLinkFromUrl } from '../../utils/webPush';
-import { FadeInView, ScalePressable, PulseDot } from '../../components/ui/Motion';
+import { FadeInView, ScalePressable } from '../../components/ui/Motion';
 
 type Props = {
   navigation: NativeStackNavigationProp<any>;
@@ -53,137 +48,33 @@ function Chip({ chip }: { chip: StatusChip }) {
   );
 }
 
-function FeaturedCard({
-  pelada,
-  onAction,
-  onOpen,
-}: {
-  pelada: Pelada;
-  onAction: () => void;
-  onOpen: () => void;
-}) {
-  const action = getNextAction(pelada);
-  const isLive = pelada.status === 'IN_PROGRESS';
-  const statusChip = getMyStatusChip(pelada);
-  const payChip = getMyPaymentChip(pelada);
-  const max = pelada.maxPlayers || 0;
-  const pct = max > 0 ? Math.min(100, Math.round((pelada.confirmedFieldCount / max) * 100)) : null;
-  const spotsLeft = max > 0 ? Math.max(0, max - pelada.confirmedFieldCount) : null;
-  const label = isLive
-    ? 'Acontecendo agora'
-    : pelada.status === 'FINISHED'
-      ? 'Votação do MVP aberta'
-      : 'Sua próxima pelada';
-
-  return (
-    <View style={styles.featured} accessibilityRole="summary">
-      <View style={styles.featuredBody}>
-        <View style={styles.featuredTopRow}>
-          <View style={styles.featuredLabelRow}>
-            {isLive ? <PulseDot color={colors.error} size={7} /> : null}
-            <Text style={[styles.featuredLabel, isLive && { color: colors.error }]}>{label}</Text>
-          </View>
-          {!isLive && pelada.status === 'OPEN' ? (
-            <Text style={styles.featuredLabel}>{relativeDay(pelada.dateTime)}</Text>
-          ) : null}
-        </View>
-
-        <Text style={styles.featuredTitle} numberOfLines={2}>
-          {pelada.title}
-        </Text>
-
-        <View style={styles.metaGrid}>
-          <View style={styles.metaLine}>
-            <Text style={styles.metaKey}>Quando</Text>
-            <Text style={styles.metaValue}>
-              {weekdayShort(pelada.dateTime).charAt(0) + weekdayShort(pelada.dateTime).slice(1).toLowerCase()},{' '}
-              {dayOfMonth(pelada.dateTime)}/{String(new Date(pelada.dateTime).getMonth() + 1).padStart(2, '0')} ·{' '}
-              {timeHHMM(pelada.dateTime)}
-            </Text>
-          </View>
-          <View style={styles.metaLine}>
-            <Text style={styles.metaKey}>Onde</Text>
-            <Text style={styles.metaValue} numberOfLines={1}>
-              {pelada.location}
-            </Text>
-          </View>
-          {pct !== null ? (
-            <View style={styles.metaLine}>
-              <Text style={styles.metaKey}>Lista</Text>
-              <View style={styles.listMeter}>
-                <Text style={styles.listCount}>
-                  {pelada.confirmedFieldCount}/{max}
-                </Text>
-                <View style={styles.meterTrack}>
-                  <View
-                    style={[
-                      styles.meterFill,
-                      { width: `${pct}%`, backgroundColor: pct >= 100 ? colors.warning : colors.success },
-                    ]}
-                  />
-                </View>
-                <Text style={styles.metaHint}>
-                  {spotsLeft === 0 ? 'lotada' : `${spotsLeft} ${spotsLeft === 1 ? 'vaga' : 'vagas'}`}
-                </Text>
-              </View>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.chipsRow}>
-          <Chip chip={statusChip} />
-          {payChip ? <Chip chip={payChip} /> : null}
-        </View>
-      </View>
-
-      <View style={styles.featuredActions}>
-        <ScalePressable
-          style={[styles.primaryBtn, isLive && { backgroundColor: colors.error }]}
-          onPress={onAction}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-        >
-          <Text style={[styles.primaryBtnText, isLive && { color: '#FFFFFF' }]}>{action.label}</Text>
-        </ScalePressable>
-        {action.kind !== 'OPEN' && (
-          <ScalePressable
-            style={styles.secondaryBtn}
-            onPress={onOpen}
-            accessibilityRole="button"
-            accessibilityLabel={`Abrir ${pelada.title}`}
-          >
-            <Text style={styles.secondaryBtnText}>Abrir</Text>
-          </ScalePressable>
-        )}
-      </View>
-    </View>
-  );
-}
-
-function PeladaRow({ pelada, onPress, isLast }: { pelada: Pelada; onPress: () => void; isLast: boolean }) {
-  const chip = getRowChip(pelada);
+/** Linha de um grupo: nome, esporte, seu papel e um aviso so quando ha algo a fazer */
+function GroupRow({ pelada, onPress, isLast }: { pelada: Pelada; onPress: () => void; isLast: boolean }) {
+  const kind = getNextAction(pelada).kind;
+  const chip = kind === 'LIVE' || kind === 'VOTE' || kind === 'RSVP' || kind === 'PAY' ? getRowChip(pelada) : null;
   const roleNote =
-    pelada.myRole === 'ORGANIZER' ? 'você organiza' : pelada.myRole === 'CO_ORGANIZER' ? 'co-organizador' : pelada.location;
+    pelada.myRole === 'ORGANIZER' ? 'você organiza' : pelada.myRole === 'CO_ORGANIZER' ? 'co-organizador' : 'membro';
+  const members = (pelada.players || []).length;
   return (
     <TouchableOpacity
       style={[styles.row, !isLast && styles.rowDivider]}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Abrir ${pelada.title}, ${chip.label}`}
+      accessibilityLabel={`Abrir o grupo ${pelada.title}${chip ? `, ${chip.label}` : ''}`}
     >
-      <View style={styles.dateBlock}>
-        <Text style={styles.dateWeekday}>{weekdayShort(pelada.dateTime)}</Text>
-        <Text style={styles.dateDay}>{dayOfMonth(pelada.dateTime)}</Text>
+      <View style={styles.groupIcon}>
+        <Text style={styles.groupIconText}>{pelada.title.trim().slice(0, 2).toUpperCase()}</Text>
       </View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {pelada.title}
         </Text>
         <Text style={styles.rowSub} numberOfLines={1}>
-          {timeHHMM(pelada.dateTime)} · {pelada.sport} · {roleNote}
+          {pelada.sport} · {members} {members === 1 ? 'membro' : 'membros'} · {roleNote}
         </Text>
       </View>
-      <Chip chip={chip} />
+      {chip ? <Chip chip={chip} /> : null}
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </TouchableOpacity>
   );
 }
@@ -268,7 +159,7 @@ export function FeedScreen({ navigation }: Props) {
     joinPeladaByCode(codeFromUrl)
       .then(async (pelada) => {
         await loadPeladas();
-        navigation.navigate('PeladaDetails', { peladaId: pelada.id });
+        navigation.navigate('Group', { peladaId: pelada.id });
       })
       .catch((error: any) => {
         showMessage('Convite', error.response?.data?.error || 'Não foi possível entrar pelo link de convite');
@@ -287,7 +178,7 @@ export function FeedScreen({ navigation }: Props) {
       const pelada = await joinPeladaByCode(code);
       setInviteCode('');
       await loadPeladas();
-      navigation.navigate('PeladaDetails', { peladaId: pelada.id });
+      navigation.navigate('Group', { peladaId: pelada.id });
     } catch (error: any) {
       showMessage('Erro', error.response?.data?.error || 'Não foi possível entrar com este código');
     } finally {
@@ -295,7 +186,6 @@ export function FeedScreen({ navigation }: Props) {
     }
   }
 
-  const featured = useMemo(() => pickFeaturedPelada(peladas), [peladas]);
   const sorted = useMemo(() => sortPeladasForList(peladas), [peladas]);
   const pending = useMemo(
     () =>
@@ -416,22 +306,22 @@ export function FeedScreen({ navigation }: Props) {
     </View>
   );
 
-  const featuredBlock = featured ? (
-    <FadeInView>
-      <FeaturedCard pelada={featured} onAction={() => runAction(featured)} onOpen={() => openPelada(featured)} />
-    </FadeInView>
-  ) : null;
 
   const listBlock =
     sorted.length > 0 ? (
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Minhas peladas</Text>
+          <Text style={styles.sectionTitle}>Meus grupos</Text>
           <Text style={styles.sectionCount}>{sorted.length}</Text>
         </View>
         <View style={styles.listCard}>
           {sorted.map((p, i) => (
-            <PeladaRow key={p.id} pelada={p} onPress={() => openPelada(p)} isLast={i === sorted.length - 1} />
+            <GroupRow
+              key={p.id}
+              pelada={p}
+              onPress={() => navigation.navigate('Group', { peladaId: p.id })}
+              isLast={i === sorted.length - 1}
+            />
           ))}
         </View>
       </View>
@@ -554,15 +444,12 @@ export function FeedScreen({ navigation }: Props) {
           emptyState
         ) : isDesktop ? (
           <View style={styles.desktopColumns}>
-            <View style={styles.desktopMain}>
-              {featuredBlock}
-              {listBlock}
-            </View>
+            <View style={styles.desktopMain}>{listBlock}</View>
             <View style={styles.desktopSide}>{pendingBlock}</View>
           </View>
         ) : (
           <>
-            {featuredBlock}
+            {pendingBlock}
             {listBlock}
           </>
         )}
@@ -577,6 +464,15 @@ const styles = themed(() =>
     content: { alignItems: 'center' },
     page: { width: '100%', gap: spacing.lg - 4 },
 
+    groupIcon: {
+      width: 40,
+      height: 40,
+      borderRadius: borderRadius.md,
+      backgroundColor: colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    groupIconText: { color: colors.primary, fontWeight: '800', fontSize: fonts.sizes.sm, fontFamily: fonts.display },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
     headerText: { flex: 1, minWidth: 0, gap: 2 },
     wordmark: {

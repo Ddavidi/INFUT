@@ -1,6 +1,7 @@
 // Reusable Input component — Night Pitch Recessed Field (com mascaras de digitacao)
 import React, { useState } from 'react';
-import { View, TextInput, Text, StyleSheet, TextInputProps, Platform } from 'react-native';
+import { View, TextInput, Text, StyleSheet, TextInputProps, Platform, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 import { applyMask, maskInteger, MaskType, MASK_DEFAULTS } from '../../utils/masks';
 
@@ -25,9 +26,13 @@ export function Input({
   mask,
   prefix,
   onChangeText,
+  secureTextEntry,
   ...props
 }: InputProps) {
   const [isFocused, setIsFocused] = useState(false);
+  // campo de senha: o olhinho mostra ou esconde o que foi digitado
+  const [showSecret, setShowSecret] = useState(false);
+  const isSecret = Boolean(secureTextEntry);
   const maskDefaults = mask ? MASK_DEFAULTS[mask] : undefined;
   // Com mascara, o limite vale para o texto JA formatado (assim colar "ab28/11x2026" ainda funciona)
   const { maxLength, ...inputProps } = props;
@@ -50,8 +55,10 @@ export function Input({
       placeholder={maskDefaults?.placeholder}
       maxLength={mask ? undefined : maxLength}
       {...inputProps}
+      secureTextEntry={isSecret && !showSecret}
       style={[
         styles.input,
+        isSecret ? styles.inputWithEye : null,
         prefix ? styles.inputWithPrefix : null,
         // com prefixo a borda fica no contorno de fora; o campo de dentro nao ganha borda nem contorno proprio
         !prefix && isFocused && styles.inputFocused,
@@ -86,6 +93,19 @@ export function Input({
         >
           <Text style={styles.prefixText}>{prefix}</Text>
           {field}
+        </View>
+      ) : isSecret ? (
+        <View style={styles.secretWrap}>
+          {field}
+          <Pressable
+            onPress={() => setShowSecret((v) => !v)}
+            style={styles.eyeBtn}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={showSecret ? 'Esconder senha' : 'Mostrar senha'}
+          >
+            <Ionicons name={showSecret ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.textSecondary} />
+          </Pressable>
         </View>
       ) : (
         field
@@ -124,6 +144,16 @@ const styles = themed(() => StyleSheet.create({
     paddingVertical: 14,
     color: colors.textPrimary,
     fontSize: fonts.sizes.md,
+  },
+  secretWrap: { position: 'relative', justifyContent: 'center' },
+  inputWithEye: { paddingRight: 48 },
+  eyeBtn: {
+    position: 'absolute',
+    right: 4,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   inputWithPrefix: {
     flex: 1,

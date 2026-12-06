@@ -34,6 +34,12 @@ import { showConfirm, showMessage } from '../../utils/alerts';
 import { describePrices, hasAnyPrice } from '../../utils/prices';
 import { formatBRL } from '../../utils/masks';
 import { formatPeladaSchedule } from '../../utils/dateTime';
+
+/** "06/12" */
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
 import { buildRsvpUrl, buildInviteUrl, shareOrCopyText } from '../../utils/inviteLink';
 import { getPositionsForSport } from '../../constants/sports';
 import { useResponsive } from '../../hooks/useResponsive';
@@ -1282,9 +1288,20 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
             >
               <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
             </TouchableOpacity>
-            <View style={styles.topTitleWrap}>
+            <TouchableOpacity
+              style={styles.topTitleWrap}
+              onPress={() => {
+                // veio do grupo: volta para ele; senao (notificacao, pendencia) abre o grupo
+                const routes = navigation.getState().routes;
+                const prev = routes[routes.length - 2];
+                if (prev?.name === 'Group') navigation.goBack();
+                else navigation.navigate('Group', { peladaId: pelada.id });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Abrir o grupo ${pelada.title}`}
+            >
               <Text style={styles.topTitle} numberOfLines={1}>
-                {pelada.title}
+                {pelada.title} · {formatShortDate(pelada.dateTime)}
               </Text>
               <Text style={styles.topSubtitle} numberOfLines={1}>
                 {pelada.sport} ·{' '}
@@ -1293,9 +1310,9 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                   : pelada.isRecurring
                     ? 'semanal'
                     : 'avulsa'}{' '}
-                · #{pelada.inviteCode}
+                · #{pelada.inviteCode} · ver grupo ›
               </Text>
-            </View>
+            </TouchableOpacity>
             {canManage ? (
               <TouchableOpacity
                 style={styles.manageBtn}
@@ -1341,7 +1358,6 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                 <View style={styles.desktopRightCol}>
                   {rsvpCardContent}
                   {pixCardContent}
-                  {pastEditions.length > 0 ? pastEditionsContent : null}
                 </View>
               </View>
             ) : (
@@ -1352,13 +1368,12 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
                 {whoIsGoingContent}
               </>
             ))}
-          {effectiveTab === 'game' && !isDesktop && pastEditions.length > 0 ? pastEditionsContent : null}
 
           {effectiveTab === 'list' && rostersContent}
 
           {effectiveTab === 'ranking' && (
             <>
-              <PeladaRankingPanel pelada={pelada} currentUserId={user?.id} />
+              <PeladaRankingPanel pelada={pelada} currentUserId={user?.id} scopes={['edition']} />
             </>
           )}
 

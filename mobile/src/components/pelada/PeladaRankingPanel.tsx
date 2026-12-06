@@ -8,7 +8,8 @@ import { getPeladaRanking } from '../../services/peladaService';
 import { Pelada, PeladaRanking, PeladaRankingEntry, SeasonAward, SeasonAwardKind } from '../../types';
 import { colors, fonts, spacing, borderRadius, themed } from '../../constants/theme';
 
-type Scope = 'edition' | 'season' | 'series';
+export type RankingScope = 'edition' | 'season' | 'series';
+type Scope = RankingScope;
 
 export const AWARD_ICONS: Record<SeasonAwardKind, { icon: any; lib: 'ion' | 'mci' }> = {
   TOP_SCORER: { icon: 'football', lib: 'ion' },
@@ -66,10 +67,14 @@ function AwardCard({ award }: { award: SeasonAward }) {
 interface Props {
   pelada: Pelada;
   currentUserId?: string;
+  /** quais recortes mostrar: a pelada mostra so a edicao; o grupo mostra temporada e geral */
+  scopes?: Scope[];
 }
 
-export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
-  const [scope, setScope] = useState<Scope>(pelada.status === 'OPEN' ? 'season' : 'edition');
+const SCOPE_LABELS: Record<Scope, string> = { edition: 'Esta pelada', season: 'Temporada', series: 'Geral' };
+
+export function PeladaRankingPanel({ pelada, currentUserId, scopes = ['edition', 'season', 'series'] }: Props) {
+  const [scope, setScope] = useState<Scope>(scopes[0]);
   const [seasonId, setSeasonId] = useState<string | undefined>(undefined);
   const [view, setView] = useState<View_>('attack');
   const [profileKey, setProfileKey] = useState<string | null>(null);
@@ -117,14 +122,9 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
     <View style={styles.card}>
       <View style={styles.headerRow}>
         <Text style={styles.title}>Ranking</Text>
+        {scopes.length > 1 ? (
         <View style={styles.segment} accessibilityRole="tablist">
-          {(
-            [
-              { key: 'edition', label: 'Hoje' },
-              { key: 'season', label: 'Temporada' },
-              { key: 'series', label: 'Geral' },
-            ] as { key: Scope; label: string }[]
-          ).map((opt) => {
+          {scopes.map((key) => ({ key, label: SCOPE_LABELS[key] })).map((opt) => {
             const selected = scope === opt.key;
             return (
               <Pressable
@@ -139,17 +139,18 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             );
           })}
         </View>
+        ) : null}
       </View>
       <Text style={styles.subtitle}>
         {scope === 'edition'
           ? pelada.status === 'FINISHED' && pelada.votingStatus !== 'CLOSED'
-            ? 'Gols, assistências e vitórias desta edição. O MVP aparece quando a votação encerrar, e só então ela entra no ranking geral.'
-            : 'Gols, assistências e vitórias desta edição.'
+            ? 'Gols, assistências e vitórias desta pelada. O MVP aparece quando a votação encerrar, e só então ela entra no ranking geral do grupo.'
+            : 'Gols, assistências e vitórias desta pelada.'
           : scope === 'season'
             ? season
               ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'edição com votação encerrada' : 'edições com votação encerrada'}.`
               : 'Temporada por semestre.'
-            : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} com votação encerrada)` : ''}. Cada edição entra aqui quando a votação do MVP encerra.`}
+            : `Somando todas as peladas do grupo${data ? ` (${data.editionsCount} com votação encerrada)` : ''}. Cada pelada entra aqui quando a votação do MVP encerra.`}
       </Text>
 
       <View style={styles.viewRow} accessibilityRole="tablist">
