@@ -49,6 +49,15 @@ export function buildAthleteMetrics(
   };
 }
 
+function votingClosed(teamsJson: string | null | undefined): boolean {
+  if (!teamsJson) return false;
+  try {
+    return JSON.parse(teamsJson)?.votingStatus === 'CLOSED';
+  } catch {
+    return false;
+  }
+}
+
 export class UserService {
   async getProfile(userId: string) {
     const user = await prisma.user.findUnique({
@@ -82,6 +91,7 @@ export class UserService {
             pelada: {
               select: {
                 status: true,
+                teamsJson: true,
               },
             },
           },
@@ -95,7 +105,10 @@ export class UserService {
       throw error;
     }
 
-    const participationIds = user.participations.map((p) => p.id);
+    // votos de MVP recebidos so contam depois que a votacao da edicao fecha (sem spoiler)
+    const participationIds = user.participations
+      .filter((p) => p.pelada?.status === 'FINISHED' && votingClosed(p.pelada?.teamsJson))
+      .map((p) => p.id);
     const [mvpVotes, goalkeeperVotes] =
       participationIds.length > 0
         ? await Promise.all([

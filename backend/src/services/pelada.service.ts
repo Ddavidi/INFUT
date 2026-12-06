@@ -835,7 +835,7 @@ export class PeladaService {
       if (e.id === excludeEditionId || e.status === 'OPEN') continue;
       const confirmed = (e.players || []).filter((p: any) => p.status === 'CONFIRMED');
       const votes = this.buildVoteRanking(confirmed, 'votedMvpForId');
-      const mvpId = e.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      const mvpId = this.isEditionCounted(e) && votes[0] ? votes[0].playerId : null;
       for (const p of confirmed) {
         if (p.attendanceStatus === 'NO_SHOW') continue;
         const key = this.playerKey(p);
@@ -877,6 +877,11 @@ export class PeladaService {
   }
 
   /** Gols, assistencias, vitorias, jogos e MVPs somados num conjunto de edicoes. */
+  /** Edicao que ja conta no ranking geral: encerrada e com a votacao do MVP fechada (sem spoiler) */
+  private isEditionCounted(edition: any): boolean {
+    return edition.status === 'FINISHED' && this.parseTeamsEnvelope(edition).votingStatus === 'CLOSED';
+  }
+
   private buildStatLines(editions: any[]): StatLine[] {
     const map = new Map<string, StatLine>();
     const ordered = [...editions].sort(
@@ -908,7 +913,8 @@ export class PeladaService {
       const confirmed = (edition.players || []).filter((p: any) => p.status === 'CONFIRMED');
       const pool = new Set(votingPool(edition.players || []).map((p: any) => p.id));
       const votes = this.buildVoteRanking(confirmed, 'votedMvpForId').filter((v) => pool.has(v.playerId));
-      const mvpWinnerId = edition.status === 'FINISHED' && votes[0] ? votes[0].playerId : null;
+      // MVP so aparece depois que a votacao fecha (antes seria spoiler)
+      const mvpWinnerId = this.isEditionCounted(edition) && votes[0] ? votes[0].playerId : null;
       const keyById = new Map<string, string>();
       for (const p of edition.players || []) keyById.set(p.id, this.playerKey(p));
       for (const p of confirmed) {
@@ -1108,8 +1114,10 @@ export class PeladaService {
         group.editions.push(e);
         bySeason.set(season.id, group);
       }
-      for (const { season, editions: list } of bySeason.values()) {
-        const played = list.filter((e) => e.status !== 'OPEN').length;
+      for (const { season, editions: all } of bySeason.values()) {
+        // so conta edicoes com a votacao do MVP encerrada
+        const list = all.filter((e) => this.isEditionCounted(e));
+        const played = list.length;
         if (played < 2) continue;
         for (const award of buildSeasonAwards(this.buildStatLines(list))) {
           if (!award.winners.some((w) => w.userId === userId)) continue;
@@ -3259,7 +3267,7 @@ export class PeladaService {
       const seriesId = pelada.seriesId || pelada.id;
       const seriesEditions = await prisma.pelada.findMany({
         where: { OR: [{ id: seriesId }, { seriesId }] },
-        select: { id: true, status: true, players: true, matchesJson: true },
+        select: { id: true, status: true, players: true, matchesJson: true, teamsJson: true },
       });
       const history = this.buildSkillHistory(seriesEditions, peladaId);
       const ratings = await this.loadSkillRatings(seriesId);
@@ -3504,10 +3512,13 @@ export class PeladaService {
       if (!anyMember) throw this.createHttpError('Você não participa desta pelada', 403);
     }
 
-    const finishedCount = editions.filter((e) => e.status === 'FINISHED').length;
+    // ranking geral e da temporada: so edicoes com a votacao do MVP encerrada.
+    // A edicao aberta aparece so na aba "Esta edicao" (e sem MVP ate fechar a votacao).
+    const countedEditions = editions.filter((e) => this.isEditionCounted(e));
+    const finishedCount = countedEditions.length;
     const thisEditionOnly = editions.filter((e) => e.id === peladaId);
     const editionEntries = this.buildStatLines(thisEditionOnly);
-    const seriesEntries = this.buildStatLines(editions);
+    const seriesEntries = this.buildStatLines(countedEditions);
 
     const seasonsMap = new Map<string, Season>();
     for (const e of editions) {
@@ -3517,7 +3528,7 @@ export class PeladaService {
     const thisEdition = editions.find((e) => e.id === peladaId);
     const selected = seasonFromId(seasonId) || seasonOf(thisEdition?.dateTime || new Date());
     seasonsMap.set(selected.id, selected);
-    const seasonEditions = editions.filter((e) => e.dateTime >= selected.start && e.dateTime < selected.end);
+    const seasonEditions = countedEditions.filter((e) => e.dateTime >= selected.start && e.dateTime < selected.end);
     const seasonLines = this.buildStatLines(seasonEditions);
 
     return {
@@ -3532,7 +3543,7 @@ export class PeladaService {
         label: selected.label,
         shortLabel: selected.shortLabel,
         inProgress: selected.end.getTime() > Date.now(),
-        editionsCount: seasonEditions.filter((e) => e.status === 'FINISHED').length,
+        editionsCount: seasonEditions.length,
         entries: seasonLines,
         awards: buildSeasonAwards(seasonLines),
       },

@@ -142,12 +142,14 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
       </View>
       <Text style={styles.subtitle}>
         {scope === 'edition'
-          ? 'Gols, assistências e vitórias desta edição.'
+          ? pelada.status === 'FINISHED' && pelada.votingStatus !== 'CLOSED'
+            ? 'Gols, assistências e vitórias desta edição. O MVP aparece quando a votação encerrar, e só então ela entra no ranking geral.'
+            : 'Gols, assistências e vitórias desta edição.'
           : scope === 'season'
             ? season
-              ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'edição encerrada' : 'edições encerradas'}.`
+              ? `${season.label}${season.inProgress ? ' · em andamento' : ''} · ${season.editionsCount} ${season.editionsCount === 1 ? 'edição com votação encerrada' : 'edições com votação encerrada'}.`
               : 'Temporada por semestre.'
-            : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} encerradas)` : ''}.`}
+            : `Somando todas as edições desta pelada${data ? ` (${data.editionsCount} com votação encerrada)` : ''}. Cada edição entra aqui quando a votação do MVP encerra.`}
       </Text>
 
       <View style={styles.viewRow} accessibilityRole="tablist">
@@ -211,7 +213,7 @@ export function PeladaRankingPanel({ pelada, currentUserId }: Props) {
             ? 'Ainda não tem gols nem vitórias nesta edição.'
             : scope === 'season'
               ? 'Nenhuma pelada jogada nesta temporada ainda.'
-              : 'O ranking aparece depois da primeira pelada jogada.'}
+              : 'O ranking geral aparece quando a votação do MVP da primeira pelada encerrar.'}
         </Text>
       ) : view === 'defense' ? (
         defenseList.length === 0 ? (
