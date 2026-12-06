@@ -21,6 +21,7 @@ import {
   updatePeladaStatus,
   updatePeladaVotingStatus,
   updatePlayerCheckin,
+  updatePlayerStats,
   voteMvp,
 } from '../../services/peladaService';
 import { Pelada, PeladaPlayer } from '../../types';
@@ -42,6 +43,8 @@ import { BallotsCard, VotingRevealModal } from '../../components/pelada/VotingRe
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { buildDaySummary } from '../../utils/daySummary';
 import { canMakeSummaryImage } from '../../utils/summaryCard';
+import { StatsSheetModal } from '../../components/pelada/StatsSheetModal';
+import { getTeamColor } from '../../utils/teamColors';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'PostGame'>;
 
@@ -89,6 +92,7 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [showVoteModal, setShowVoteModal] = useState(false);
   const [voteSearch, setVoteSearch] = useState('');
   const [showAbsenceModal, setShowAbsenceModal] = useState(false);
+  const [showStatsSheet, setShowStatsSheet] = useState(false);
   const [expandRankingList, setExpandRankingList] = useState(false);
   const [expandMatches, setExpandMatches] = useState(true);
   const [showAllStats, setShowAllStats] = useState(false);
@@ -788,6 +792,18 @@ export function PostGameScreen({ navigation, route }: Props) {
               <Text style={styles.pgSecondaryText}>Reabrir ao vivo</Text>
             </TouchableOpacity>
           </View>
+          {pelada.myRole === 'ORGANIZER' ? (
+            <TouchableOpacity
+              style={[styles.pgSecondaryBtnSm, { flex: 0, flexDirection: 'row', gap: 6 }]}
+              disabled={actionLoading}
+              onPress={() => setShowStatsSheet(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Editar súmula: gols e assistências"
+            >
+              <Ionicons name="create-outline" size={16} color={colors.textPrimary} />
+              <Text style={styles.pgSecondaryText}>Editar súmula (gols e assistências)</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
     </>
@@ -932,6 +948,30 @@ export function PostGameScreen({ navigation, route }: Props) {
           </View>
         </View>
       </Modal>
+
+      {/* SUMULA: organizador corrige gols e assistencias depois de encerrar */}
+      {pelada.myRole === 'ORGANIZER' && showStatsSheet ? (
+        <StatsSheetModal
+          visible
+          players={allConfirmed.filter(
+            (p) =>
+              p.attendanceStatus === 'PRESENT' ||
+              p.attendanceStatus === 'INJURED' ||
+              p.goals > 0 ||
+              p.assists > 0 ||
+              (p.ownGoals || 0) > 0
+          )}
+          teams={pelada.teams || []}
+          colorOf={(name) => getTeamColor(pelada.gameConfig, name)}
+          photoById={Object.fromEntries(pelada.players.map((p) => [p.id, p.user?.photoUrl]))}
+          teamPhotos={pelada.gameConfig?.teamPhotos || {}}
+          busy={actionLoading}
+          onChange={(player, goals, assists, ownGoals) =>
+            runAction(() => updatePlayerStats(pelada.id, player.id, { goals, assists, ownGoals }))
+          }
+          onClose={() => setShowStatsSheet(false)}
+        />
+      ) : null}
 
       {/* POP-UP MODAL: CONTROLE DE FALTAS */}
       {canManage && (

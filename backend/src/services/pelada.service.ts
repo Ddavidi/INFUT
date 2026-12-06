@@ -1905,7 +1905,11 @@ export class PeladaService {
     playerRecordId: string,
     stats: UpdateStatsInput
   ) {
-    await this.ensureCanManage(peladaId, actorUserId);
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    // depois de encerrada (votacao e resultado), so o organizador principal corrige a sumula
+    if (pelada.status === 'FINISHED' && pelada.organizerId !== actorUserId) {
+      throw this.createHttpError('Depois de encerrada, só o organizador pode editar a súmula', 403);
+    }
     const record = await prisma.peladaPlayer.findUnique({
       where: { id: playerRecordId },
     });
