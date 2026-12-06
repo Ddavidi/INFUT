@@ -816,7 +816,7 @@ export function PostGameScreen({ navigation, route }: Props) {
           style={[
             styles.topBar,
             {
-              maxWidth: containerMaxWidth,
+              maxWidth: containerMaxWidth + pagePadding * 2,
               paddingHorizontal: pagePadding,
               paddingTop: topSpace,
             },
@@ -831,13 +831,14 @@ export function PostGameScreen({ navigation, route }: Props) {
             <Ionicons name="chevron-back" size={24} color={colors.textPrimary} />
           </TouchableOpacity>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.topTitle} numberOfLines={1}>
-              {pelada.title}
+            <Text style={styles.pgTopTitle} numberOfLines={1}>
+              {pelada.title} · {String(new Date(pelada.dateTime).getDate()).padStart(2, '0')}/
+              {String(new Date(pelada.dateTime).getMonth() + 1).padStart(2, '0')}
             </Text>
-            <Text style={styles.pgMeta}>{isVotingOpen ? 'Pós-jogo · votação aberta' : 'Pós-jogo · resultado publicado'}</Text>
+            <Text style={styles.pgMeta} numberOfLines={1}>{isVotingOpen ? 'Pós-jogo · votação aberta' : 'Pós-jogo · resultado publicado'}</Text>
           </View>
         </View>
-        <View style={{ width: '100%', maxWidth: containerMaxWidth, paddingHorizontal: pagePadding, paddingBottom: spacing.sm }}>
+        <View style={{ width: '100%', alignSelf: 'center', maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: pagePadding, paddingBottom: spacing.sm }}>
           <LifecycleStepper status="FINISHED" />
         </View>
       </View>
@@ -1221,12 +1222,12 @@ const styles = themed(() => StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
+  pgTopTitle: { color: colors.textPrimary, fontSize: fonts.sizes.lg, fontWeight: '800' },
   topBar: {
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     alignItems: 'center',
     paddingBottom: spacing.md,
     gap: spacing.sm,

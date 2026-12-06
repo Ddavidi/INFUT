@@ -567,7 +567,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
   const bottomBarContent = (
     <View style={styles.bottomBar}>
-      <View style={[styles.bottomBarInner, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding }]}>
+      <View style={[styles.bottomBarInner, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: pagePadding }]}>
         <TouchableOpacity
           style={[styles.shareIconBtn, !lifecycleAction && styles.shareWideBtn]}
           onPress={handleShareInvite}
@@ -1278,7 +1278,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
     <View style={styles.container}>
       {/* Topo fixo: voltar, nome, gerenciar, etapa e abas */}
       <View style={styles.topArea}>
-        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding, paddingTop: topSpace }]}>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: pagePadding, paddingTop: topSpace }]}>
           <View style={styles.topBar}>
             <TouchableOpacity
               onPress={() => navigation.goBack()}
@@ -1327,7 +1327,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           </View>
           <LifecycleStepper status={peladaStatus} />
         </View>
-        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
           {tabsBarContent}
         </View>
       </View>

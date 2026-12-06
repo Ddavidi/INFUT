@@ -1135,7 +1135,7 @@ export function LivePeladaScreen({ navigation, route }: Props) {
           style={[
             styles.topBar,
             {
-              maxWidth: containerMaxWidth,
+              maxWidth: containerMaxWidth + pagePadding * 2,
               paddingHorizontal: pagePadding,
               paddingTop: topSpace,
             },
@@ -1169,10 +1169,10 @@ export function LivePeladaScreen({ navigation, route }: Props) {
             )}
           </View>
         </View>
-        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding }]}>
+        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: pagePadding }]}>
           {scoreboardContent}
         </View>
-        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
+        <View style={[styles.scoreboardWrap, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
           <UnderlineTabs<LiveTab>
             accessibilityLabel="Seções ao vivo"
             active={effectiveLiveTab}
@@ -2007,7 +2007,6 @@ const styles = themed(() => StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingBottom: spacing.md,
@@ -2029,9 +2028,8 @@ const styles = themed(() => StyleSheet.create({
     flex: 1,
     minWidth: 100,
     color: colors.textPrimary,
-    fontSize: fonts.sizes.md,
+    fontSize: fonts.sizes.lg,
     fontWeight: '800',
-    textAlign: 'center',
   },
   livePill: {
     flexDirection: 'row',

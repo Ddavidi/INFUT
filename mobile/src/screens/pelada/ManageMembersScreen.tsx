@@ -444,7 +444,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
           style={[
             styles.topBar,
             {
-              maxWidth: containerMaxWidth,
+              maxWidth: containerMaxWidth + pagePadding * 2,
               paddingHorizontal: pagePadding,
               paddingTop: topSpace,
             },
@@ -569,7 +569,6 @@ const styles = themed(() => StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingBottom: spacing.md,
@@ -586,9 +585,8 @@ const styles = themed(() => StyleSheet.create({
     flex: 1,
     minWidth: 120,
     color: colors.textPrimary,
-    fontSize: fonts.sizes.md,
+    fontSize: fonts.sizes.lg,
     fontWeight: '800',
-    textAlign: 'center',
   },
   codePill: {
     backgroundColor: colors.surfaceLight,

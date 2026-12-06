@@ -285,7 +285,7 @@ export function GroupScreen({ navigation, route }: Props) {
   return (
     <View style={styles.container}>
       <View style={styles.topArea}>
-        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: pagePadding, paddingTop: topSpace }]}>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: pagePadding, paddingTop: topSpace }]}>
           <View style={styles.topBar}>
             <TouchableOpacity
               onPress={() => navigation.goBack()}
@@ -305,7 +305,7 @@ export function GroupScreen({ navigation, route }: Props) {
             </View>
           </View>
         </View>
-        <View style={[styles.topInner, { maxWidth: containerMaxWidth, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
+        <View style={[styles.topInner, { maxWidth: containerMaxWidth + pagePadding * 2, paddingHorizontal: Math.max(0, pagePadding - spacing.sm) }]}>
           <UnderlineTabs<GroupTab>
             tabs={[
               { key: 'peladas', label: 'Peladas' },
