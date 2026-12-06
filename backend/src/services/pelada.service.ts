@@ -49,6 +49,8 @@ import {
   UpdatePeladaStatusInput,
   UpdateStatsInput,
   UpdatePlayerStatusInput,
+  VoteBallotInput,
+  VotingParticipantInput,
 } from '../schemas/pelada.schema';
 import { assignImprovisedGoalkeepers, buildRotationRecord, rotateWinnerAtLimit, shuffleArray } from './rotation';
 
@@ -649,8 +651,12 @@ export class PeladaService {
 
     // so quem foi a pelada vota e recebe voto
     const eligibleVoters = votingPool(players);
-    const votesCastCount = eligibleVoters.filter((p: any) => Boolean(p.votedMvpForId)).length;
-    const eligibleVotersCount = eligibleVoters.length;
+    // quem vota de verdade: tem conta no app (convidado sem conta so recebe voto)
+    const realVoters = eligibleVoters.filter((p: any) => Boolean(p.userId));
+    // voto completo = MVP + selecao da pelada
+    const votedComplete = (p: any) => Boolean(p.votedMvpForId) && Boolean(parseLineupVote(p.lineupVote));
+    const votesCastCount = realVoters.filter(votedComplete).length;
+    const eligibleVotersCount = realVoters.length;
 
     const isVotingClosed = envelope.votingStatus === 'CLOSED';
     // so conta voto em quem foi a pelada (presente na chamada)
@@ -687,8 +693,9 @@ export class PeladaService {
     const who = (p: any) => ({ id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null });
     const pendingVoters = votingOpenNow
       ? {
-        mvp: eligibleVoters.filter((p: any) => !p.votedMvpForId).map(who),
-        lineup: eligibleVoters.filter((p: any) => !parseLineupVote(p.lineupVote)).map(who),
+        mvp: realVoters.filter((p: any) => !p.votedMvpForId).map(who),
+        lineup: realVoters.filter((p: any) => !parseLineupVote(p.lineupVote)).map(who),
+        ballot: realVoters.filter((p: any) => !votedComplete(p)).map(who),
       }
       : null;
     // depois de fechar, os votos ficam abertos: em quem cada um votou para MVP e a selecao que montou
@@ -2889,18 +2896,18 @@ export class PeladaService {
       },
     });
 
-    // Auto-close voting when all eligible confirmed players have cast their MVP vote
+    // Fecha sozinha quando todo mundo que foi ja votou completo (MVP + selecao)
     if (field === 'votedMvpForId') {
       const eligiblePlayers = votingPool(
         await prisma.peladaPlayer.findMany({
           where: { peladaId },
-          select: { id: true, votedMvpForId: true, status: true, attendanceStatus: true },
+          select: { id: true, userId: true, votedMvpForId: true, lineupVote: true, status: true, attendanceStatus: true },
         })
-      );
+      ).filter((p) => Boolean(p.userId));
 
       if (
         eligiblePlayers.length > 0 &&
-        eligiblePlayers.every((p) => Boolean(p.votedMvpForId))
+        eligiblePlayers.every((p) => Boolean(p.votedMvpForId) && Boolean(p.lineupVote))
       ) {
         envelope.votingStatus = 'CLOSED';
         await prisma.pelada.update({
@@ -2969,6 +2976,83 @@ export class PeladaService {
       data: { lineupVote: JSON.stringify({ goalkeeperId: input.goalkeeperId, lineIds }) },
     });
     return this.getById(peladaId, voterUserId);
+  }
+
+  /**
+   * Voto completo num envio so: selecao da pelada + MVP. Se algo falhar, nada fica salvo pela metade.
+   * Quem nao jogou (so o organizador pode votar assim) manda so o MVP.
+   */
+  async voteBallot(peladaId: string, voterUserId: string, input: VoteBallotInput) {
+    const voter = await prisma.peladaPlayer.findUnique({
+      where: { peladaId_userId: { peladaId, userId: voterUserId } },
+      select: { id: true, lineupVote: true, status: true, attendanceStatus: true },
+    });
+    const pool = votingPool(
+      await prisma.peladaPlayer.findMany({
+        where: { peladaId },
+        select: { id: true, status: true, attendanceStatus: true },
+      })
+    );
+    const voterPlayed = Boolean(voter && pool.some((p) => p.id === voter.id));
+    if (voterPlayed && !input.lineup) {
+      throw this.createHttpError('Monte a seleção da pelada para concluir o voto.', 400);
+    }
+
+    const previousLineup = voter?.lineupVote ?? null;
+    if (voterPlayed && input.lineup) {
+      await this.voteLineup(peladaId, voterUserId, input.lineup);
+    }
+    try {
+      return await this.voteForAward(peladaId, voterUserId, input.mvpPlayerId, 'votedMvpForId', 'MVP da Pelada');
+    } catch (error) {
+      if (voter && voterPlayed) {
+        await prisma.peladaPlayer.update({ where: { id: voter.id }, data: { lineupVote: previousLineup } });
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * So o organizador: durante a votacao, inclui na pelada (presente) alguem que jogou mas nao estava
+   * na lista, para votar e receber voto. Membro do grupo ou convidado novo.
+   */
+  async addVotingParticipant(peladaId: string, actorUserId: string, input: VotingParticipantInput) {
+    const pelada = await this.ensurePeladaExists(peladaId);
+    if (pelada.organizerId !== actorUserId) {
+      throw this.createHttpError('Só o organizador pode incluir pessoas na votação.', 403);
+    }
+    if (pelada.status !== 'FINISHED' || this.parseTeamsEnvelope(pelada).votingStatus !== 'OPEN') {
+      throw this.createHttpError('Só dá para incluir pessoas enquanto a votação estiver aberta.', 400);
+    }
+
+    if (input.playerId) {
+      const record = pelada.players.find((p) => p.id === input.playerId);
+      if (!record) throw this.createHttpError('Participante nao encontrado nesta pelada', 404);
+      await prisma.peladaPlayer.update({
+        where: { id: record.id },
+        data: {
+          status: 'CONFIRMED',
+          attendanceStatus: 'PRESENT',
+          ...(input.isGoalkeeper !== undefined ? { isGoalkeeper: input.isGoalkeeper } : {}),
+        },
+      });
+    } else {
+      const isGoalkeeper = Boolean(input.isGoalkeeper);
+      await prisma.peladaPlayer.create({
+        data: {
+          peladaId,
+          guestName: input.guestName!.trim(),
+          role: 'PLAYER',
+          status: 'CONFIRMED',
+          attendanceStatus: 'PRESENT',
+          isGoalkeeper,
+          position: isGoalkeeper ? 'Goleiro' : null,
+          paymentStatus: 'EXEMPT',
+        },
+      });
+    }
+
+    return this.getById(peladaId, actorUserId);
   }
 
   async voteMvp(peladaId: string, voterUserId: string, targetPlayerId: string) {

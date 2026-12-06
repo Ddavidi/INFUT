@@ -220,6 +220,24 @@ export async function voteLineup(
   return response.data;
 }
 
+/** Voto completo: MVP + selecao da pelada num envio so */
+export async function voteBallot(
+  peladaId: string,
+  ballot: { mvpPlayerId: string; lineup?: { goalkeeperId: string; lineIds: string[] } }
+): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/vote-ballot`, ballot);
+  return response.data;
+}
+
+/** So o organizador: inclui na votacao alguem da lista ou um convidado novo */
+export async function addVotingParticipant(
+  peladaId: string,
+  input: { playerId?: string; guestName?: string; isGoalkeeper?: boolean }
+): Promise<Pelada> {
+  const response = await api.post(`/peladas/${peladaId}/voting/participants`, input);
+  return response.data;
+}
+
 export async function voteMvp(
   peladaId: string,
   targetPlayerId: string

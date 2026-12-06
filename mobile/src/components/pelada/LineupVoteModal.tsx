@@ -16,6 +16,10 @@ interface Props {
   saving: boolean;
   onClose: () => void;
   onSubmit: (vote: { goalkeeperId: string; lineIds: string[] }) => void;
+  /** texto pequeno acima do titulo (ex.: "Passo 2 de 2") */
+  stepLabel?: string;
+  /** texto do botao final quando completo */
+  submitLabel?: string;
 }
 
 const PITCH_RATIO = 1.55;
@@ -32,7 +36,7 @@ function statsLine(p: PeladaPlayer) {
   return parts.join(' · ');
 }
 
-export function LineupVoteModal({ visible, formation, candidates, initial, saving, onClose, onSubmit }: Props) {
+export function LineupVoteModal({ visible, formation, candidates, initial, saving, onClose, onSubmit, stepLabel, submitLabel }: Props) {
   const size = formation.reduce((a, b) => a + b, 0);
   const [gk, setGk] = useState<string | null>(null);
   const [line, setLine] = useState<(string | null)[]>([]);
@@ -111,6 +115,7 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
         <Pressable style={styles.sheet} onPress={() => undefined}>
           <View style={styles.headRow}>
             <View style={{ flex: 1 }}>
+              {stepLabel ? <Text style={styles.step}>{stepLabel}</Text> : null}
               <Text style={styles.title}>Sua seleção da pelada</Text>
               <Text style={styles.sub}>Os melhores de hoje: 1 goleiro e {size} na linha. Você não entra na sua própria seleção.</Text>
             </View>
@@ -196,7 +201,7 @@ export function LineupVoteModal({ visible, formation, candidates, initial, savin
             accessibilityRole="button"
           >
             <Text style={styles.primaryText}>
-              {saving ? 'Enviando...' : complete ? 'Enviar minha seleção' : `Faltam ${(gk ? 0 : 1) + Math.max(0, needed - filled)}`}
+              {saving ? 'Enviando...' : complete ? submitLabel || 'Enviar minha seleção' : `Faltam ${(gk ? 0 : 1) + Math.max(0, needed - filled)}`}
             </Text>
           </TouchableOpacity>
         </Pressable>
@@ -221,6 +226,7 @@ const styles = themed(() =>
     },
     headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
     title: { color: colors.textPrimary, fontSize: fonts.sizes.lg, fontWeight: '800' },
+    step: { color: colors.primary, fontSize: 11, fontWeight: '800', letterSpacing: 0.5, marginBottom: 2 },
     sub: { color: colors.textSecondary, fontSize: fonts.sizes.sm, marginTop: 2 },
     close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
     pickTitle: { color: colors.textPrimary, fontWeight: '800', fontSize: fonts.sizes.md },

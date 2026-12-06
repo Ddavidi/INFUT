@@ -15,14 +15,14 @@ import { useFocusEffect } from '@react-navigation/native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AppStackParamList } from '../../navigation';
 import {
-  voteLineup,
   getPeladaById,
   startNextPeladaCycle,
   updatePeladaStatus,
   updatePeladaVotingStatus,
   updatePlayerCheckin,
   updatePlayerStats,
-  voteMvp,
+  voteBallot,
+  addVotingParticipant,
 } from '../../services/peladaService';
 import { Pelada, PeladaPlayer } from '../../types';
 import { colors, fonts, spacing, borderRadius, shadows, layout, themed } from '../../constants/theme';
@@ -93,6 +93,10 @@ export function PostGameScreen({ navigation, route }: Props) {
   const [voteSearch, setVoteSearch] = useState('');
   const [showAbsenceModal, setShowAbsenceModal] = useState(false);
   const [showStatsSheet, setShowStatsSheet] = useState(false);
+  // questionario de votacao: passo 1 escolhe o MVP (guardado aqui), passo 2 monta a selecao e envia tudo
+  const [ballotMvpId, setBallotMvpId] = useState<string | null>(null);
+  const [showAddVoter, setShowAddVoter] = useState(false);
+  const [newGuestName, setNewGuestName] = useState('');
   const [expandRankingList, setExpandRankingList] = useState(false);
   const [expandMatches, setExpandMatches] = useState(true);
   const [showAllStats, setShowAllStats] = useState(false);
@@ -370,67 +374,61 @@ export function PostGameScreen({ navigation, route }: Props) {
     return p ? { id: p.id, name: p.displayName, photoUrl: p.user?.photoUrl || null } : null;
   };
 
-  async function handleSubmitLineup(vote: { goalkeeperId: string; lineIds: string[] }) {
+  const hasVotedLineup = Boolean(lineup?.myVote);
+  // voto completo: MVP e, para quem jogou, a selecao
+  const ballotComplete = hasVotedMvp && (!canVoteLineup || hasVotedLineup);
+  const ballotStarted = hasVotedMvp || hasVotedLineup;
+  const pendingBallot = pelada.pendingVoters ? pelada.pendingVoters.ballot ?? pelada.pendingVoters.mvp : null;
+
+  function startBallot() {
+    setVoteSearch('');
+    setBallotMvpId(null);
+    setShowVoteModal(true);
+  }
+
+  async function sendBallot(mvpPlayerId: string, vote?: { goalkeeperId: string; lineIds: string[] }) {
     if (!pelada) return;
     setLineupSaving(true);
     try {
-      setPelada(await voteLineup(pelada.id, vote));
+      setPelada(await voteBallot(pelada.id, { mvpPlayerId, lineup: vote }));
       setLineupOpen(false);
-      showMessage('Seleção enviada', 'Sua seleção foi registrada. O resultado sai junto com o MVP.');
+      setShowVoteModal(false);
+      setBallotMvpId(null);
+      showMessage('Voto enviado', 'Seu MVP e sua seleção foram registrados. O resultado sai quando a votação encerrar.');
     } catch (error: any) {
-      showMessage('Seleção', error.response?.data?.error || 'Não foi possível enviar agora.');
+      showMessage('Votação', error.response?.data?.error || 'Não foi possível enviar agora.');
     } finally {
       setLineupSaving(false);
     }
   }
 
+  /** passo 1: escolheu o MVP. Quem jogou segue para a selecao; o organizador que nao jogou ja envia. */
+  function pickMvp(playerId: string) {
+    if (canVoteLineup) {
+      setBallotMvpId(playerId);
+      setShowVoteModal(false);
+      setLineupOpen(true);
+    } else {
+      sendBallot(playerId);
+    }
+  }
+
+  function handleSubmitLineup(vote: { goalkeeperId: string; lineIds: string[] }) {
+    if (!ballotMvpId) {
+      // nao deveria acontecer: volta ao passo 1
+      setLineupOpen(false);
+      startBallot();
+      return;
+    }
+    sendBallot(ballotMvpId, vote);
+  }
+
   const team = lineup?.teamOfTheDay;
   // no resultado, os mais votados ficam mais a frente
   const resultLine = team ? team.lineBySlot || [...team.line].reverse() : [];
+  // com a votacao aberta, a selecao faz parte do cartao de votacao (questionario unico)
   const lineupCard = lineup ? (
-    isVotingOpen ? (
-      <View style={styles.pgCard}>
-        <View style={styles.pgHeadRow}>
-          <Ionicons name="shirt-outline" size={18} color={colors.primary} />
-          <Text style={styles.pgTitle}>Seleção da pelada</Text>
-          <Text style={styles.pgMeta}>
-            {lineup.votesCount} {lineup.votesCount === 1 ? 'montou' : 'montaram'}
-          </Text>
-        </View>
-        <Text style={styles.pgText}>
-          Monte o time com os melhores de hoje: 1 goleiro e {lineup.size} na linha. O resultado sai junto com o MVP.
-        </Text>
-        {canVoteLineup && !lineup.myVote ? <NotVotedBadge text="Você ainda não montou sua seleção" /> : null}
-        {pelada.pendingVoters ? <PendingVoters people={pelada.pendingVoters.lineup} label="Faltam montar" /> : null}
-        {lineup.myVote ? (
-          <LineupPitch
-            formation={lineup.formation}
-            goalkeeper={slotOf(lineup.myVote.goalkeeperId)}
-            line={Array.from({ length: lineup.size }, (_, i) => slotOf(lineup.myVote!.lineIds[i]))}
-          />
-        ) : null}
-        {canVoteLineup ? (
-          <TouchableOpacity
-            style={lineup.myVote ? styles.pgSecondaryBtn : styles.pgPrimaryBtn}
-            onPress={() => setLineupOpen(true)}
-            accessibilityRole="button"
-          >
-            <Text style={lineup.myVote ? styles.pgSecondaryText : styles.pgPrimaryText}>
-              {lineup.myVote ? 'Editar minha seleção' : 'Montar minha seleção'}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-        <LineupVoteModal
-          visible={lineupOpen}
-          formation={lineup.formation}
-          candidates={lineupCandidates}
-          initial={lineup.myVote}
-          saving={lineupSaving}
-          onClose={() => setLineupOpen(false)}
-          onSubmit={handleSubmitLineup}
-        />
-      </View>
-    ) : team && (team.goalkeeper || team.line.length > 0) ? (
+    isVotingOpen ? null : team && (team.goalkeeper || team.line.length > 0) ? (
       <View style={styles.pgCard}>
         <View style={styles.pgHeadRow}>
           <Ionicons name="shirt" size={18} color={colors.gold} />
@@ -458,7 +456,7 @@ export function PostGameScreen({ navigation, route }: Props) {
         <View style={styles.pgCard}>
           <View style={styles.pgHeadRow}>
             <Ionicons name="trophy-outline" size={18} color={colors.gold} />
-            <Text style={styles.pgTitle}>Votação do MVP</Text>
+            <Text style={styles.pgTitle}>Votação: MVP e seleção</Text>
             <Text style={styles.pgMeta}>
               {votesCast} de {eligibleCount} votaram
             </Text>
@@ -466,20 +464,38 @@ export function PostGameScreen({ navigation, route }: Props) {
           <View style={styles.progressTrack}>
             <View style={[styles.progressFill, { width: `${voteProgressPct}%` }]} />
           </View>
-          {canVote && !hasVotedMvp ? <NotVotedBadge /> : null}
-          {pelada.pendingVoters ? <PendingVoters people={pelada.pendingVoters.mvp} /> : null}
+          {canVote && !ballotStarted ? <NotVotedBadge text="Você ainda não votou" /> : null}
+          {canVote && ballotStarted && !ballotComplete ? (
+            <NotVotedBadge text="Seu voto está incompleto: falta a seleção da pelada" />
+          ) : null}
+          {pendingBallot ? <PendingVoters people={pendingBallot} label="Faltam votar" /> : null}
 
-          {hasVotedMvp && myMvpTarget ? (
-            <View style={styles.pgMyVote}>
-              <Avatar name={myMvpTarget.displayName} photoUrl={myMvpTarget.user?.photoUrl} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.pgMyVoteLabel}>Seu voto</Text>
-                <Text style={styles.pgMyVoteName}>{myMvpTarget.displayName}</Text>
+          {ballotComplete && myMvpTarget ? (
+            <>
+              <View style={styles.pgMyVote}>
+                <Avatar name={myMvpTarget.displayName} photoUrl={myMvpTarget.user?.photoUrl} size={40} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.pgMyVoteLabel}>Seu MVP</Text>
+                  <Text style={styles.pgMyVoteName}>{myMvpTarget.displayName}</Text>
+                </View>
               </View>
-            </View>
+              {lineup?.myVote ? (
+                <>
+                  <Text style={styles.pgMyVoteLabel}>Sua seleção</Text>
+                  <LineupPitch
+                    formation={lineup.formation}
+                    goalkeeper={slotOf(lineup.myVote.goalkeeperId)}
+                    line={Array.from({ length: lineup.size }, (_, i) => slotOf(lineup.myVote!.lineIds[i]))}
+                  />
+                </>
+              ) : null}
+            </>
           ) : (
             <Text style={styles.pgText}>
-              Os votos são secretos. O MVP aparece quando o organizador encerrar a votação.
+              {canVoteLineup
+                ? `São 2 passos: escolha o MVP e monte a seleção da pelada (1 goleiro e ${lineup?.size || 5} na linha). O voto só vale quando você terminar os dois.`
+                : 'Escolha o MVP da pelada.'}{' '}
+              Os votos ficam secretos até o organizador encerrar a votação; depois todos veem o resultado e em quem cada um votou.
             </Text>
           )}
 
@@ -501,28 +517,31 @@ export function PostGameScreen({ navigation, route }: Props) {
           <View style={styles.votingButtonsStack}>
             {canVote && (
               <TouchableOpacity
-                style={hasVotedMvp ? styles.pgSecondaryBtn : styles.pgPrimaryBtn}
-                onPress={() => {
-                  setVoteSearch('');
-                  setShowVoteModal(true);
-                }}
+                style={ballotComplete ? styles.pgSecondaryBtn : styles.pgPrimaryBtn}
+                onPress={startBallot}
                 accessibilityRole="button"
-                accessibilityLabel={hasVotedMvp ? 'Alterar meu voto de MVP' : 'Votar no MVP'}
+                accessibilityLabel={ballotComplete ? 'Mudar meu voto' : ballotStarted ? 'Completar meu voto' : 'Votar'}
               >
-                <Text style={hasVotedMvp ? styles.pgSecondaryText : styles.pgPrimaryText}>
-                  {hasVotedMvp ? 'Mudar meu voto' : 'Votar no MVP'}
+                <Text style={ballotComplete ? styles.pgSecondaryText : styles.pgPrimaryText}>
+                  {ballotComplete
+                    ? 'Mudar meu voto'
+                    : ballotStarted
+                      ? 'Completar meu voto'
+                      : canVoteLineup
+                        ? 'Votar: MVP e seleção'
+                        : 'Votar no MVP'}
                 </Text>
               </TouchableOpacity>
             )}
             {canManage && (
               <TouchableOpacity
-                style={hasVotedMvp ? styles.pgPrimaryBtn : styles.pgSecondaryBtn}
+                style={ballotComplete ? styles.pgPrimaryBtn : styles.pgSecondaryBtn}
                 disabled={actionLoading}
                 onPress={handleCloseVoting}
                 accessibilityRole="button"
                 accessibilityLabel="Encerrar votação e revelar o MVP"
               >
-                <Text style={hasVotedMvp ? styles.pgPrimaryText : styles.pgSecondaryText}>
+                <Text style={ballotComplete ? styles.pgPrimaryText : styles.pgSecondaryText}>
                   Encerrar votação e revelar o MVP
                 </Text>
               </TouchableOpacity>
@@ -792,6 +811,18 @@ export function PostGameScreen({ navigation, route }: Props) {
               <Text style={styles.pgSecondaryText}>Reabrir ao vivo</Text>
             </TouchableOpacity>
           </View>
+          {pelada.myRole === 'ORGANIZER' && isVotingOpen ? (
+            <TouchableOpacity
+              style={[styles.pgSecondaryBtnSm, { flex: 0, flexDirection: 'row', gap: 6 }]}
+              disabled={actionLoading}
+              onPress={() => setShowAddVoter(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Incluir pessoa na votação"
+            >
+              <Ionicons name="person-add-outline" size={16} color={colors.textPrimary} />
+              <Text style={styles.pgSecondaryText}>Incluir pessoa na votação</Text>
+            </TouchableOpacity>
+          ) : null}
           {pelada.myRole === 'ORGANIZER' ? (
             <TouchableOpacity
               style={[styles.pgSecondaryBtnSm, { flex: 0, flexDirection: 'row', gap: 6 }]}
@@ -882,8 +913,11 @@ export function PostGameScreen({ navigation, route }: Props) {
           <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.stepEyebrow}>ESCOLHA O CRAQUE DA RODADA</Text>
-                <Text style={styles.modalTitle}>Votar no MVP da Pelada</Text>
+                <Text style={styles.stepEyebrow}>{canVoteLineup ? 'PASSO 1 DE 2 · ' : ''}ESCOLHA O CRAQUE DA RODADA</Text>
+                <Text style={styles.modalTitle}>Quem foi o MVP da pelada?</Text>
+                {canVoteLineup ? (
+                  <Text style={styles.statsLabel}>Depois você monta a seleção. O voto só é enviado no fim.</Text>
+                ) : null}
               </View>
               <TouchableOpacity
                 style={styles.modalCloseBtn}
@@ -908,7 +942,7 @@ export function PostGameScreen({ navigation, route }: Props) {
                 <Text style={styles.emptyText}>Nenhum jogador encontrado.</Text>
               ) : (
                 filteredVoteCandidates.map((player) => {
-                  const isSelected = pelada.myPlayer?.votedMvpForId === player.id;
+                  const isSelected = (ballotMvpId ?? pelada.myPlayer?.votedMvpForId) === player.id;
                   return (
                     <View key={player.id} style={styles.modalRow}>
                       <View style={{ flex: 1, minWidth: 120 }}>
@@ -923,14 +957,8 @@ export function PostGameScreen({ navigation, route }: Props) {
                       </View>
                       <TouchableOpacity
                         style={[styles.voteBtn, isSelected && styles.voteBtnActive]}
-                        disabled={actionLoading}
-                        onPress={() =>
-                          runAction(async () => {
-                            const updated = await voteMvp(pelada.id, player.id);
-                            setShowVoteModal(false);
-                            return updated;
-                          })
-                        }
+                        disabled={actionLoading || lineupSaving}
+                        onPress={() => pickMvp(player.id)}
                       >
                         <Text
                           style={[
@@ -938,7 +966,7 @@ export function PostGameScreen({ navigation, route }: Props) {
                             isSelected && { color: colors.textInverse },
                           ]}
                         >
-                          {isSelected ? 'Selecionado ✓' : 'Votar MVP'}
+                          {isSelected ? 'Escolhido ✓' : canVoteLineup ? 'Escolher' : 'Votar MVP'}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -949,6 +977,120 @@ export function PostGameScreen({ navigation, route }: Props) {
           </View>
         </View>
       </Modal>
+
+      {/* PASSO 2: selecao da pelada; enviar aqui manda o voto completo */}
+      {lineup && isVotingOpen ? (
+        <LineupVoteModal
+          visible={lineupOpen}
+          formation={lineup.formation}
+          candidates={lineupCandidates}
+          initial={lineup.myVote}
+          saving={lineupSaving}
+          stepLabel="PASSO 2 DE 2"
+          submitLabel="Enviar meu voto"
+          onClose={() => {
+            setLineupOpen(false);
+            setBallotMvpId(null);
+          }}
+          onSubmit={handleSubmitLineup}
+        />
+      ) : null}
+
+      {/* ORGANIZADOR: incluir na votacao quem jogou e nao estava na lista */}
+      {pelada.myRole === 'ORGANIZER' && isVotingOpen ? (
+        <Modal visible={showAddVoter} animationType="fade" transparent onRequestClose={() => setShowAddVoter(false)}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalCard}>
+              <View style={styles.modalHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.stepEyebrow}>SÓ O ORGANIZADOR</Text>
+                  <Text style={styles.modalTitle}>Incluir na votação</Text>
+                  <Text style={styles.statsLabel}>
+                    Quem jogou mas não estava na lista. A pessoa entra como presente: pode votar (se tiver conta) e receber voto.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.modalCloseBtn}
+                  onPress={() => setShowAddVoter(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar"
+                >
+                  <Ionicons name="close" size={18} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+                <TextInput
+                  style={[styles.modalSearchInput, { flex: 1, marginBottom: 0 }]}
+                  placeholder="Nome de um convidado"
+                  placeholderTextColor={colors.textMuted}
+                  value={newGuestName}
+                  onChangeText={setNewGuestName}
+                  maxLength={40}
+                />
+                <TouchableOpacity
+                  style={[styles.voteBtn, { alignSelf: 'stretch', justifyContent: 'center' }]}
+                  disabled={actionLoading || newGuestName.trim().length < 2}
+                  onPress={() =>
+                    runAction(async () => {
+                      const updated = await addVotingParticipant(pelada.id, { guestName: newGuestName.trim() });
+                      setNewGuestName('');
+                      return updated;
+                    }, 'Convidado incluído na votação.')
+                  }
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.voteBtnText}>Incluir</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={[styles.pgMyVoteLabel, { marginTop: spacing.md }]}>Membros fora da votação</Text>
+              <ScrollView showsVerticalScrollIndicator={false} style={{ flexShrink: 1 }}>
+                {pelada.players.filter((p) => !eligibleForVoting.some((e) => e.id === p.id)).length === 0 ? (
+                  <Text style={styles.emptyText}>Todos os membros já estão na votação.</Text>
+                ) : (
+                  pelada.players
+                    .filter((p) => !eligibleForVoting.some((e) => e.id === p.id))
+                    .sort((a, b) => a.displayName.localeCompare(b.displayName))
+                    .map((p) => (
+                      <View key={p.id} style={styles.modalRow}>
+                        <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={32} />
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.playerName} numberOfLines={1}>
+                            {p.displayName}
+                          </Text>
+                          <Text style={styles.statsLabel}>
+                            {p.status === 'CONFIRMED'
+                              ? p.attendanceStatus === 'NO_SHOW'
+                                ? 'Marcado como falta'
+                                : 'Confirmado, fora da chamada'
+                              : p.status === 'WAITLIST'
+                                ? 'Estava na espera'
+                                : p.status === 'DECLINED'
+                                  ? 'Marcou que não ia'
+                                  : 'Não respondeu'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={styles.voteBtn}
+                          disabled={actionLoading}
+                          onPress={() =>
+                            runAction(
+                              () => addVotingParticipant(pelada.id, { playerId: p.id }),
+                              `${p.displayName} incluído na votação.`
+                            )
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`Incluir ${p.displayName} na votação`}
+                        >
+                          <Text style={styles.voteBtnText}>Incluir</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      ) : null}
 
       {/* SUMULA: organizador corrige gols e assistencias depois de encerrar */}
       {pelada.myRole === 'ORGANIZER' && showStatsSheet ? (

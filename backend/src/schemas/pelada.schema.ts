@@ -159,6 +159,26 @@ export const voteLineupSchema = z.object({
   lineIds: z.array(z.string().min(1)).min(1).max(10),
 });
 
+/** Voto completo: MVP + selecao da pelada, enviados juntos */
+export const voteBallotSchema = z.object({
+  mvpPlayerId: z.string().min(1, 'Escolha o MVP'),
+  lineup: z
+    .object({
+      goalkeeperId: z.string().min(1, 'Escolha o goleiro'),
+      lineIds: z.array(z.string().min(1)).min(1).max(10),
+    })
+    .optional(),
+});
+
+/** Organizador inclui alguem na votacao: um membro da lista ou um convidado novo */
+export const votingParticipantSchema = z
+  .object({
+    playerId: z.string().min(1).optional(),
+    guestName: z.string().trim().min(2).max(40).optional(),
+    isGoalkeeper: z.boolean().optional(),
+  })
+  .refine((v) => Boolean(v.playerId) !== Boolean(v.guestName), { message: 'Escolha um membro ou digite um nome' });
+
 export const skillRatingSchema = z.object({
   playerKey: z.string().regex(/^(u|g):.{1,120}$/),
   rating: z.number().int().min(1).max(5).nullable(),
@@ -198,6 +218,8 @@ export type BatchCheckinInput = z.infer<typeof batchCheckinSchema>;
 export type UpdateGameConfigInput = z.infer<typeof updateGameConfigSchema>;
 export type UpdateVotingStatusInput = z.infer<typeof updateVotingStatusSchema>;
 export type UpdateStatsInput = z.infer<typeof updateStatsSchema>;
+export type VoteBallotInput = z.infer<typeof voteBallotSchema>;
+export type VotingParticipantInput = z.infer<typeof votingParticipantSchema>;
 export type VoteMvpInput = z.infer<typeof voteMvpSchema>;
 export type VoteGoalkeeperInput = z.infer<typeof voteGoalkeeperSchema>;
 export type RecordMatchInput = z.infer<typeof recordMatchSchema>;

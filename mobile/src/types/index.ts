@@ -413,6 +413,8 @@ export interface Pelada {
   pendingVoters?: {
     mvp: { id: string; name: string; photoUrl: string | null }[];
     lineup: { id: string; name: string; photoUrl: string | null }[];
+    /** quem ainda nao completou o voto (MVP + selecao) */
+    ballot?: { id: string; name: string; photoUrl: string | null }[];
   } | null;
   votesCastCount?: number;
   eligibleVotersCount?: number;

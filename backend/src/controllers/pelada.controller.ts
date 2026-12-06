@@ -136,6 +136,22 @@ export class PeladaController {
     }
   }
 
+  async voteBallot(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.voteBallot(String(req.params.id), req.user!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async addVotingParticipant(req: Request, res: Response, next: NextFunction) {
+    try {
+      res.status(200).json(await peladaService.addVotingParticipant(String(req.params.id), req.user!.userId, req.body));
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async updatePlayerStatus(req: Request, res: Response, next: NextFunction) {
     try {
       const pelada = await peladaService.updatePlayerStatus(
