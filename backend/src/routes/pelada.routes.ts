@@ -25,6 +25,7 @@ import {
   updatePeladaSchema,
   updatePeladaStatusSchema,
   updateRoleSchema,
+  updatePlayerStatusSchema,
   updateStatsSchema,
   updateVotingStatusSchema,
   voteGoalkeeperSchema,
@@ -52,6 +53,7 @@ router.post('/:id/rsvp', authMiddleware, validate(rsvpSchema), (req, res, next) 
 router.post('/:id/guests', authMiddleware, validate(addGuestSchema), (req, res, next) => peladaController.addGuest(req, res, next));
 router.delete('/:id/players/:playerId', authMiddleware, (req, res, next) => peladaController.removePlayer(req, res, next));
 router.patch('/:id/players/:playerId/role', authMiddleware, validate(updateRoleSchema), (req, res, next) => peladaController.updatePlayerRole(req, res, next));
+router.patch('/:id/players/:playerId/status', authMiddleware, validate(updatePlayerStatusSchema), (req, res, next) => peladaController.updatePlayerStatus(req, res, next));
 router.patch('/:id/players/:playerId/payment', authMiddleware, validate(updatePaymentSchema), (req, res, next) => peladaController.updatePaymentStatus(req, res, next));
 router.patch('/:id/players/:playerId/checkin', authMiddleware, validate(updateCheckinSchema), (req, res, next) => peladaController.updateCheckin(req, res, next));
 router.post('/:id/checkin-batch', authMiddleware, validate(batchCheckinSchema), (req, res, next) => peladaController.batchCheckin(req, res, next));

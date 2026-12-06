@@ -136,6 +136,20 @@ export class PeladaController {
     }
   }
 
+  async updatePlayerStatus(req: Request, res: Response, next: NextFunction) {
+    try {
+      const pelada = await peladaService.updatePlayerStatus(
+        String(req.params.id),
+        req.user!.userId,
+        String(req.params.playerId),
+        req.body
+      );
+      res.status(200).json(pelada);
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async updatePaymentStatus(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = req.user!.userId;

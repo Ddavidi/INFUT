@@ -19,6 +19,7 @@ import {
   removePlayerFromPelada,
   updatePlayerCheckin,
   updatePlayerRole,
+  updatePlayerListStatus,
 } from '../../services/peladaService';
 import { Pelada, PeladaPlayer } from '../../types';
 import { colors, fonts, spacing, borderRadius, shadows, themed } from '../../constants/theme';
@@ -28,6 +29,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '../../components/ui/Avatar';
 import { usePeladaLiveSync } from '../../hooks/usePeladaLiveSync';
 import { SkillStars } from '../../components/pelada/SkillStars';
+import { ActionSheet } from '../../components/ui/ActionSheet';
+import { buildListStatusItems } from '../../components/pelada/listStatusItems';
 
 type Props = NativeStackScreenProps<AppStackParamList, 'ManageMembers'>;
 
@@ -44,6 +47,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
 
   const [guestName, setGuestName] = useState('');
   const [guestGoalkeeper, setGuestGoalkeeper] = useState(false);
+  const [editPlayer, setEditPlayer] = useState<PeladaPlayer | null>(null);
 
   const loadPelada = useCallback(async () => {
     try {
@@ -202,6 +206,18 @@ export function ManageMembersScreen({ navigation, route }: Props) {
         ) : null}
 
         <View style={styles.actionsWrap}>
+          {pelada!.status !== 'FINISHED' ? (
+            <TouchableOpacity
+              style={[styles.actionChip, styles.avulsoChip]}
+              disabled={actionLoading}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={`Mudar situação de ${player.displayName} na lista`}
+              onPress={() => setEditPlayer(player)}
+            >
+              <Text style={[styles.actionChipText, { color: colors.textPrimary }]}>Mudar na lista</Text>
+            </TouchableOpacity>
+          ) : null}
           {player.userId ? (
             <TouchableOpacity
               style={[
@@ -293,7 +309,7 @@ export function ManageMembersScreen({ navigation, route }: Props) {
   const leftColumnCards = (
     <>
       <Text style={styles.mmHint}>
-        Toque em Mensalista/Avulso para trocar o tipo (muda o valor que a pessoa paga). Co-organizadores podem gerenciar a pelada com você.
+        Use “Mudar na lista” para confirmar alguém na linha ou no gol, tirar da espera ou marcar sem resposta. Toque em Mensalista/Avulso para trocar o tipo (muda o valor que a pessoa paga). Co-organizadores podem gerenciar a pelada com você.
       </Text>
 
       {/* Add Guest Card */}
@@ -481,6 +497,20 @@ export function ManageMembersScreen({ navigation, route }: Props) {
           )}
         </View>
       </ScrollView>
+
+      {editPlayer ? (
+        <ActionSheet
+          visible
+          title={`${editPlayer.displayName}: mudar na lista`}
+          items={buildListStatusItems(editPlayer, (choice) => {
+            const target = editPlayer;
+            runAction(() =>
+              updatePlayerListStatus(pelada.id, target.id, choice.status, choice.isGoalkeeper)
+            );
+          })}
+          onClose={() => setEditPlayer(null)}
+        />
+      ) : null}
     </View>
   );
 }

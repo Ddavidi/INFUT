@@ -49,6 +49,12 @@ export const updateRoleSchema = z.object({
   role: z.enum(['CO_ORGANIZER', 'PLAYER']),
 });
 
+/** Organizador ajusta a situacao de alguem na lista (sem passar pelo limite de vagas) */
+export const updatePlayerStatusSchema = z.object({
+  status: z.enum(['CONFIRMED', 'WAITLIST', 'DECLINED', 'INVITED']),
+  isGoalkeeper: z.boolean().optional(),
+});
+
 export const updateCheckinSchema = z.object({
   attendanceStatus: z.enum(['PENDING', 'PRESENT', 'INJURED', 'NO_SHOW']).optional(),
   memberType: z.enum(['MENSALISTA', 'DIARISTA']).optional(),
@@ -186,6 +192,7 @@ export type JoinByCodeInput = z.infer<typeof joinByCodeSchema>;
 export type AddGuestInput = z.infer<typeof addGuestSchema>;
 export type UpdatePaymentInput = z.infer<typeof updatePaymentSchema>;
 export type UpdateRoleInput = z.infer<typeof updateRoleSchema>;
+export type UpdatePlayerStatusInput = z.infer<typeof updatePlayerStatusSchema>;
 export type UpdateCheckinInput = z.infer<typeof updateCheckinSchema>;
 export type BatchCheckinInput = z.infer<typeof batchCheckinSchema>;
 export type UpdateGameConfigInput = z.infer<typeof updateGameConfigSchema>;

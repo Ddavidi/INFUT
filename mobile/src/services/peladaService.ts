@@ -94,6 +94,20 @@ export async function updatePlayerRole(
   return response.data;
 }
 
+/** Organizador muda a situacao de alguem na lista (fura o limite de vagas) */
+export async function updatePlayerListStatus(
+  peladaId: string,
+  playerId: string,
+  status: 'CONFIRMED' | 'WAITLIST' | 'DECLINED' | 'INVITED',
+  isGoalkeeper?: boolean
+): Promise<Pelada> {
+  const response = await api.patch(`/peladas/${peladaId}/players/${playerId}/status`, {
+    status,
+    ...(isGoalkeeper !== undefined ? { isGoalkeeper } : {}),
+  });
+  return response.data;
+}
+
 export async function updatePlayerPayment(
   peladaId: string,
   playerId: string,

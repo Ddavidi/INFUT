@@ -48,6 +48,7 @@ import {
   UpdatePeladaInput,
   UpdatePeladaStatusInput,
   UpdateStatsInput,
+  UpdatePlayerStatusInput,
 } from '../schemas/pelada.schema';
 import { assignImprovisedGoalkeepers, buildRotationRecord, rotateWinnerAtLimit, shuffleArray } from './rotation';
 
@@ -1767,6 +1768,75 @@ export class PeladaService {
     });
 
     return this.getById(peladaId, organizerId);
+  }
+
+  /**
+   * Organizador/co-organizador muda a situacao de alguem na lista: confirmado na linha ou no gol,
+   * lista de espera, nao vai ou sem resposta. Confirmar por aqui fura o limite de vagas
+   * (serve para corrigir quem caiu na espera sem dever).
+   */
+  async updatePlayerStatus(
+    peladaId: string,
+    actorUserId: string,
+    playerRecordId: string,
+    input: UpdatePlayerStatusInput
+  ) {
+    const pelada = await this.ensureCanManage(peladaId, actorUserId);
+    const record = pelada.players.find((p) => p.id === playerRecordId);
+    if (!record) {
+      throw this.createHttpError('Participante nao encontrado nesta pelada', 404);
+    }
+
+    const isGoalkeeper = input.isGoalkeeper ?? record.isGoalkeeper;
+    const status = input.status;
+    const data: Record<string, unknown> = { status, isGoalkeeper };
+
+    if (status === 'CONFIRMED' || status === 'WAITLIST') {
+      data.paymentStatus = resolvePaymentStatus(
+        record.paymentStatus,
+        getPlayerUnitPrice(pelada, { isGoalkeeper, memberType: record.memberType })
+      );
+      if (record.attendanceStatus === 'NO_SHOW') data.attendanceStatus = 'PENDING';
+    } else {
+      data.attendanceStatus = 'PENDING';
+    }
+    if (isGoalkeeper && !record.isGoalkeeper && !record.position) data.position = 'Goleiro';
+    // mandado para a espera vai para o fim da fila (senao subiria de volta na hora)
+    if (status === 'WAITLIST' && record.status !== 'WAITLIST') data.joinedAt = new Date();
+    // quem passa a responder agora entra pela ordem de chegada
+    if (
+      status === 'CONFIRMED' &&
+      record.status !== 'CONFIRMED' &&
+      record.status !== 'WAITLIST'
+    ) {
+      data.joinedAt = new Date();
+    }
+
+    await prisma.peladaPlayer.update({ where: { id: record.id }, data });
+
+    const freedFieldSpot =
+      record.status === 'CONFIRMED' &&
+      !record.isGoalkeeper &&
+      (status !== 'CONFIRMED' || isGoalkeeper);
+    if (freedFieldSpot) {
+      await this.promoteFromWaitlistIfPossible(peladaId);
+    }
+
+    if (
+      status === 'CONFIRMED' &&
+      record.status !== 'CONFIRMED' &&
+      record.userId &&
+      record.userId !== actorUserId
+    ) {
+      await notificationService.notify([record.userId], {
+        type: 'PROMOTED_FROM_WAITLIST',
+        title: 'Você está confirmado',
+        body: `${pelada.title}: o organizador confirmou você${isGoalkeeper ? ' no gol' : ''}.`,
+        peladaId,
+      });
+    }
+
+    return this.getById(peladaId, actorUserId);
   }
 
   async updatePaymentStatus(

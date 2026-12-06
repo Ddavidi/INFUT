@@ -26,6 +26,7 @@ import {
   rsvpPelada,
   updatePeladaStatus,
   updatePlayerPayment,
+  updatePlayerListStatus,
 } from '../../services/peladaService';
 import { PaymentStatus, Pelada, PeladaPastEdition, PeladaPlayer } from '../../types';
 import { colors, fonts, spacing, borderRadius, shadows, themed } from '../../constants/theme';
@@ -41,6 +42,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { FadeInView } from '../../components/ui/Motion';
 import { UnderlineTabs } from '../../components/ui/UnderlineTabs';
 import { ActionSheet, ActionSheetItem } from '../../components/ui/ActionSheet';
+import { buildListStatusItems } from '../../components/pelada/listStatusItems';
 import { LifecycleStepper } from '../../components/pelada/LifecycleStepper';
 import { copyPixKey, copyPixPayload } from '../../utils/clipboard';
 import { buildPeladaPix } from '../../utils/pixBrCode';
@@ -85,6 +87,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const [actionLoading, setActionLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<DetailTab>('game');
   const [showManageSheet, setShowManageSheet] = useState(false);
+  const [editPlayer, setEditPlayer] = useState<PeladaPlayer | null>(null);
   const [showPixQr, setShowPixQr] = useState(false);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showAutomation, setShowAutomation] = useState(false);
@@ -443,6 +446,9 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
   const showPaymentStatusOnList = false;
   const effectiveTab: DetailTab = !canManage && activeTab === 'cash' ? 'game' : activeTab;
 
+  // organizador toca em alguem da lista para mudar a situacao (linha, gol, espera, nao vai, sem resposta)
+  const canEditList = canManage && peladaStatus !== 'FINISHED';
+
   function renderPlayerRow(player: PeladaPlayer, index: number, showPayment = false) {
     return (
       <PlayerRow
@@ -450,6 +456,7 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
         index={index + 1}
         player={player}
         showPayment={showPayment}
+        onEdit={canEditList ? () => setEditPlayer(player) : undefined}
       />
     );
   }
@@ -1085,12 +1092,20 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
           ) : null}
           <View style={styles.noAnswerWrap}>
             {noAnswer.map((p) => (
-              <View key={p.id} style={styles.noAnswerChip}>
+              <TouchableOpacity
+                key={p.id}
+                style={styles.noAnswerChip}
+                disabled={!canEditList}
+                onPress={() => setEditPlayer(p)}
+                accessibilityRole={canEditList ? 'button' : undefined}
+                accessibilityLabel={canEditList ? `Mudar situação de ${p.displayName}` : p.displayName}
+              >
                 <Avatar name={p.displayName} photoUrl={p.user?.photoUrl} size={22} />
                 <Text style={styles.noAnswerText} numberOfLines={1}>
                   {p.displayName}
                 </Text>
-              </View>
+                {canEditList ? <Ionicons name="create-outline" size={13} color={colors.textMuted} /> : null}
+              </TouchableOpacity>
             ))}
           </View>
         </View>
@@ -1650,6 +1665,20 @@ export function PeladaDetailsScreen({ navigation, route }: Props) {
 
       {bottomBarContent}
 
+      {canEditList && editPlayer ? (
+        <ActionSheet
+          visible
+          title={`${editPlayer.displayName}: mudar na lista`}
+          items={buildListStatusItems(editPlayer, (choice) => {
+            const target = editPlayer;
+            runAction(() =>
+              updatePlayerListStatus(pelada.id, target.id, choice.status, choice.isGoalkeeper)
+            );
+          })}
+          onClose={() => setEditPlayer(null)}
+        />
+      ) : null}
+
       {canManage && (
         <ActionSheet
           visible={showManageSheet}
@@ -1842,10 +1871,12 @@ function PlayerRow({
   index,
   player,
   showPayment = false,
+  onEdit,
 }: {
   index: number;
   player: PeladaPlayer;
   showPayment?: boolean;
+  onEdit?: () => void;
 }) {
   const roleTag =
     player.role === 'ORGANIZER'
@@ -1859,7 +1890,13 @@ function PlayerRow({
   const paymentBadge = showPayment ? getPaymentLabel(player.paymentStatus) : null;
 
   return (
-    <View style={styles.playerRow}>
+    <TouchableOpacity
+      style={styles.playerRow}
+      disabled={!onEdit}
+      onPress={onEdit}
+      accessibilityRole={onEdit ? 'button' : undefined}
+      accessibilityLabel={onEdit ? `Mudar situação de ${player.displayName} na lista` : undefined}
+    >
       <View style={styles.playerLeft}>
         <Avatar name={player.displayName || 'J'} photoUrl={player.user?.photoUrl} size={34} borderColor={colors.borderStrong} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -1879,8 +1916,9 @@ function PlayerRow({
             </Text>
           </View>
         ) : null}
+        {onEdit ? <Ionicons name="ellipsis-vertical" size={16} color={colors.textMuted} /> : null}
       </View>
-    </View>
+    </TouchableOpacity>
   );
 }
 
