@@ -24,7 +24,8 @@ export const API_URL = resolveApiUrl();
 
 const api = axios.create({
   baseURL: API_URL,
-  timeout: 10000,
+  // internet fraca na quadra: espera mais antes de desistir (as telas mostram 'tentar de novo')
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },

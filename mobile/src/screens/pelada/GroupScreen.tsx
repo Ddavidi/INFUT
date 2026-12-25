@@ -1,7 +1,7 @@
 // Grupo (ex.: INFUT): reune todas as peladas do grupo. Aqui ficam a pelada da vez,
 // o historico e o ranking geral desde a criacao. Presenca, lista e pagamento ficam
 // dentro de cada pelada.
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -69,8 +69,11 @@ export function GroupScreen({ navigation, route }: Props) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<GroupTab>('peladas');
+  // 'network' = sem resposta (internet fraca); 'missing' = o grupo nao existe ou voce nao participa
+  const [loadError, setLoadError] = useState<'network' | 'missing' | null>(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     try {
       let data = await getPeladaById(peladaId);
       // o grupo sempre mostra a pelada mais nova como a da vez
@@ -80,7 +83,14 @@ export function GroupScreen({ navigation, route }: Props) {
       }
       setPelada(data);
     } catch (error: any) {
-      showMessage('Erro', error.response?.data?.error || 'Não foi possível carregar o grupo');
+      const status = error.response?.status;
+      if (status === 404 || status === 403) {
+        setLoadError('missing');
+        showMessage('Grupo', error.response?.data?.error || 'Não foi possível abrir o grupo');
+      } else {
+        // sem resposta ou erro passageiro: mantem o que ja estava na tela e oferece tentar de novo
+        setLoadError('network');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -108,20 +118,54 @@ export function GroupScreen({ navigation, route }: Props) {
     adaptive: pelada?.status !== 'IN_PROGRESS',
   });
 
+  // sem internet: tenta de novo sozinho a cada 8s enquanto a tela estiver aberta
+  useEffect(() => {
+    if (loadError !== 'network' || pelada) return;
+    const t = setTimeout(() => {
+      setLoading(true);
+      load();
+    }, 8000);
+    return () => clearTimeout(t);
+  }, [loadError, pelada, load]);
+
   if (loading && !pelada) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.muted}>Carregando o grupo… com internet fraca pode demorar um pouco.</Text>
       </View>
     );
   }
   if (!pelada) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.muted}>Grupo não encontrado.</Text>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.secondaryBtn} accessibilityRole="button">
-          <Text style={styles.secondaryBtnText}>Voltar</Text>
-        </TouchableOpacity>
+        <Ionicons
+          name={loadError === 'missing' ? 'alert-circle-outline' : 'cloud-offline-outline'}
+          size={32}
+          color={colors.textMuted}
+        />
+        <Text style={[styles.muted, { textAlign: 'center', maxWidth: 320 }]}>
+          {loadError === 'missing'
+            ? 'Grupo não encontrado ou você não participa dele.'
+            : 'Não consegui carregar o grupo. Parece que a internet está fraca; vou tentar de novo sozinho.'}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          {loadError !== 'missing' ? (
+            <TouchableOpacity
+              onPress={() => {
+                setLoading(true);
+                load();
+              }}
+              style={[styles.secondaryBtn, styles.stateBtn]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.secondaryBtnText}>Tentar de novo</Text>
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity onPress={() => navigation.goBack()} style={[styles.secondaryBtn, styles.stateBtn]} accessibilityRole="button">
+            <Text style={styles.secondaryBtnText}>Voltar</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -434,6 +478,7 @@ const styles = themed(() =>
       justifyContent: 'center',
     },
     secondaryBtnText: { color: colors.textPrimary, fontWeight: '700', fontSize: fonts.sizes.sm + 1 },
+    stateBtn: { flex: 0, flexGrow: 0, minWidth: 140, paddingHorizontal: spacing.lg },
     btnRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs },
     infoLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     infoText: { flex: 1, color: colors.textSecondary, fontSize: fonts.sizes.sm },
